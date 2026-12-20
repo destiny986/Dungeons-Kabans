@@ -49,7 +49,7 @@ with sync_playwright() as p:
             def route(request):
                 url = request.request.url
                 if '/static/' in url:
-                    request.fulfill(path=str(ROOT / 'game' / url.split('preview.local/')[1]))
+                    request.fulfill(path=str(ROOT / 'game' / url.split('preview.local/', 1)[1].split('?', 1)[0]))
                 elif '/media/' in url:
                     request.fulfill(path=str(icon))
                 else:

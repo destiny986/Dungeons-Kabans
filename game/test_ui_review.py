@@ -103,13 +103,38 @@ def test_character_editor_exposes_combined_filters_and_slot_level(ui_master):
     html = ui_master.get(reverse('game:character_new')).content.decode()
     elements = Controls(html).elements
     filters = {attrs['data-filter-key']: attrs for tag, attrs in elements if tag == 'select' and attrs.get('data-filter') == 'action-choices'}
-    assert set(filters) == {'activation', 'resource'}
+    assert set(filters) == {'activation', 'resource', 'selection'}
+    assert any(tag == 'select' and attrs.get('data-filter') == 'item-choices'
+               and attrs.get('data-filter-key') == 'selection' for tag, attrs in elements)
     options = {attrs.get('value') for tag, attrs in elements if tag == 'option'}
-    assert {'action', 'bonus', 'reaction', 'free', 'none', 'rage', 'wildshape', *{f'spell_slot_{n}' for n in range(1, 8)}} <= options
+    assert {'action', 'bonus', 'reaction', 'free', 'none', 'rage', 'wildshape',
+            'added', 'missing', 'equipped', *{f'spell_slot_{n}' for n in range(1, 8)}} <= options
     rows = [attrs for tag, attrs in elements if attrs.get('data-activation') == 'reaction']
     assert rows[0]['data-resource'] == 'spell_slot_7'
     assert '7 уровень' in html
     assert any(attrs.get('name') == f'action_{spell.pk}' for tag, attrs in elements if tag == 'input')
+
+
+def test_local_editor_script_url_changes_with_source(ui_master, settings, monkeypatch, tmp_path):
+    from django.contrib.staticfiles import finders
+
+    source = tmp_path / 'app.js'
+    source.write_text('old')
+    monkeypatch.setattr(finders, 'find', lambda path: str(source) if path == 'game/app.js' else None)
+    settings.DEBUG = True
+
+    def script_url():
+        html = ui_master.get(reverse('game:character_new')).content.decode()
+        return next(attrs['src'] for tag, attrs in Controls(html).elements
+                    if tag == 'script' and '/game/app.js' in attrs.get('src', ''))
+
+    first_url = script_url()
+    source.write_text('new content')
+    second_url = script_url()
+    assert first_url.startswith('/static/game/app.js?v=')
+    assert second_url != first_url
+    settings.DEBUG = False
+    assert script_url() == '/static/game/app.js'
 
 
 @pytest.mark.parametrize('invalid', ['-1', ''])

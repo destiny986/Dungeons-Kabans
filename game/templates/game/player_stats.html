@@ -5,11 +5,12 @@
 </div>
 <h2>Навыки
 </h2>
-<dl class="skills-grid">{% for row in skill_rows %}
+<div class="skill-groups">{% for group in skill_groups %}
+<div class="skill-group"><dl class="skills-grid">{% for row in group %}
 <div>
 <dt>{{ row.label }}
 </dt>
 <dd>{{ row.value|stringformat:'+d' }}
 </dd>
 </div>{% endfor %}
-</dl>
+</dl></div>{% endfor %}</div>

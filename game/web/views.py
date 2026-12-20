@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from game.access import master_required, character_required, get_character_grant, has_master_access, access_denied
 from game.catalog import CATALOG_MODELS, delete_catalog, delete_character
-from game.constants import ABILITY_CHOICES, SKILL_CHOICES, ACTIVATION_CHOICES
+from game.constants import ABILITY_CHOICES, SKILL_CHOICES, SKILL_GROUPS, ACTIVATION_CHOICES
 from game.forms import CharacterForm, get_catalog_form, StaleEdit
 from game.models import Character, UndoEntry
 from game.validators import normalize_search
@@ -64,6 +64,7 @@ def player_context(request, character):
     return context(is_master=False, character=character, resources=resources, action_sections=sections,
         ability_rows=ability_rows(character),
         skill_rows=[{'label':label,'value':character.skills[key]} for key,label in SKILL_CHOICES],
+        skill_groups=[[{'label':label,'value':character.skills[key]} for key,label in group] for group in SKILL_GROUPS],
         inventory=character.inventory.filter(quantity__gt=0).select_related('item__icon').order_by('item__name'),
         weapons=[weapon for weapon in character.weapons if weapon.get('name','').strip()],
         messages=messages_for(request,character.pk), unread=unread_count(request,character.pk))

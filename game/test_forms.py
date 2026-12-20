@@ -21,6 +21,25 @@ def character_data(**extra):
 
 
 class FormTests(TransactionTestCase):
+    def test_grouped_skills_keep_every_bound_value_and_error(self):
+        form = forms.CharacterForm(character_data(name='', skill_arcana='не число', skill_athletics=7))
+        self.assertFalse(form.is_valid())
+        groups = form.skill_groups
+        self.assertEqual([[row['label'] for row in group] for group in groups], [
+            ['Атлетика'], ['Акробатика', 'Ловкость рук', 'Скрытность'],
+            ['История', 'Магия', 'Природа', 'Расследование', 'Религия'],
+            ['Внимательность', 'Выживание', 'Медицина', 'Проницательность', 'Уход за животными'],
+            ['Выступление', 'Запугивание', 'Обман', 'Убеждение'],
+        ])
+        fields = {row['field'].name: row['field'] for group in groups for row in group}
+        self.assertEqual(len(fields), 18)
+        self.assertEqual(set(fields), {f'skill_{key}' for key in SKILL_KEYS})
+        self.assertEqual(fields['skill_athletics'].value(), 7)
+        self.assertEqual(fields['skill_arcana'].value(), 'не число')
+        self.assertTrue(fields['skill_arcana'].errors)
+        self.assertEqual(fields['skill_stealth'].value(), -2)
+        self.assertEqual(len(form.skill_rows), 18)
+
     def test_create_and_edit_free_action_with_resource(self):
         data = dict(name='Бесплатное действие', description='Описание', activation='free', resource='none')
         form = forms.get_catalog_form('action', data, {'icon': png()})

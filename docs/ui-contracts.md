@@ -7,7 +7,7 @@ cards put the portrait beside a centered name/class/health column with equal
 text padding and gaps. Status remains upper-right. Four `button secondary small`
 controls appear in one row: «Изменить», «Копировать», «Отозвать приглашение»,
 «Удалить». Narrow layouts wrap labels without overflow; the invite button stays
-below. Editor previews and master cards retain their existing layout.
+below.
 
 Copy submits immediately as an ordinary POST, with a separate pre-bound
 `copy_request_id` per character form. Success redirects to the full list;
@@ -107,6 +107,7 @@ CharacterForm supplies these iterable helpers, with actual BoundFields (not stri
 
 * `ability_rows`: `{label, ability, save}` (six rows).
 * `skill_rows`: `{label, field}`.
+* `skill_groups`: five lists of `{label, field}` in display order.
 * `slot_rows`: `{label, current, maximum}` (seven rows; Roman labels I–VII).
 * `weapon_rows`: `{label, name, attack, damage}` (five rows).
 * `item_rows`: `{pk, label, field, icon}` where field is quantity and icon is optional MediaAsset.
@@ -118,7 +119,7 @@ Dynamic canonical field names are those in the brief. `rage_current`, `rage_maxi
 
 * `index.html`: `roles=[{label,url}]`, optional `form` for login.
 * `master.html`: `characters` (active only), `events`, `items`, `actions`, `messages`, `request_id`, optional `undo_entry` (latest global pending reversal).
-* `player.html`: `character`, `resources=[{label,kind,level,current,maximum,pips:[bool]}]`, `ability_rows=[{label,value,save}]`, `skill_rows=[{label,value}]`, `action_sections=[{label,actions:[Action]}]`, `inventory=[InventoryEntry]`, `weapons=[{name,attack,damage}]`, `messages`, `unread`, `request_id`.
+* `player.html`: `character`, `resources=[{label,kind,level,current,maximum,pips:[bool]}]`, `ability_rows=[{label,value,save}]`, `skill_rows=[{label,value}]`, `skill_groups` (five lists of the same row shape), `action_sections=[{label,actions:[Action]}]`, `inventory=[InventoryEntry]`, `weapons=[{name,attack,damage}]`, `messages`, `unread`, `request_id`.
 * `character_list.html`: `characters` (all).
 * `character_form.html`: `form`, optional `object`, `is_edit`.
 * `catalog_form.html`: `form`, `kind` (`event/item/action`), optional `object`, `is_edit`.
@@ -140,6 +141,9 @@ Master panel wrappers (GridStack nodes) and all filters remain untouched by poll
 
 ## Client behavior
 
+Local debug pages version the shared `app.js` URL with its source file metadata
+so a reloaded page picks up script changes. Production uses the static manifest.
+
 The master page alone loads `master_activity.js` configured by `data-activity-url`.
 Chat rows expose `data-message-kind` alongside `data-message-id`. Initial rendered
 incoming `text`, `action_use`, and `item_remove` IDs establish a per-tab in-memory
@@ -157,9 +161,23 @@ background request/timers, clears the count, acknowledges rendered rows and uses
 the existing HTMX refresh. Reload resets the state. Browser timer throttling may
 delay polling and blinking; no sound, favicon or system notification is used.
 
-`app.js` initializes GridStack 14 only on master, persists geometry by stable panel ids in localStorage; CSS stacks mobile. Native dialogs clamp near the triggering card, confirmations center. Escape/backdrop and explicit close restore focus. Catalog/character previews update in place; file uploads use temporary local object URLs. Filters hide existing rows, never replace/discard fields. All user text is inserted with textContent. Vendor runtime assets are local (HTMX 2.0.11 / GridStack 14.0.0), no runtime CDN/build.
+`app.js` initializes GridStack 14 only on master, persists geometry by stable panel ids in localStorage; CSS stacks mobile. Native dialogs clamp near the triggering card, confirmations center. Escape/backdrop and explicit close restore focus. Catalog previews update in place. File previews use temporary local object URLs. Filters hide existing rows, never replace/discard fields. All user text is inserted with textContent. Vendor runtime assets are local (HTMX 2.0.11 / GridStack 14.0.0), no runtime CDN/build.
 
 Character editor item/action icons and names request `card?preview=1` into the shared dialog; selection/quantity fields and filters stay mounted. Master-only read-only cards show full catalog content with a close button and no mutations. Ordinary master cards retain their controls. Slot offers show the escaped action name and both required/offered levels before consent. Activity history renders `item_remove.metadata.quantity` and player `health.metadata.old/new`, including zero; master health edit text already includes its values.
+
+The character editor uses the full form width and shows a PNG thumbnail inside
+«Портрет». A newly selected file replaces the saved thumbnail locally. Clearing
+the selection restores the saved thumbnail or hides it on a new character.
+The editor and player stats display the same five unlabeled skill boxes from
+`SKILL_GROUPS`, sorted by Russian label inside each box, including in player
+polls. The editor uses the player ability caption «Значение · характеристика · спасбросок».
+Weapon legends have no rule extending after the label.
+
+Item and action choices use compact rows with an icon, a wrapping linked name
+(and any action badges), and a quantity or checkbox at the right. The grid
+has one column below 768px, two from 768px, and three from 1200px. Empty states
+span all columns. The quantity field keeps its accessible name without a
+visible helper caption. Read-only card previews place 16px above «Закрыть».
 
 Import previews provide `counts={new,exact,conflict}` for normalized-name groups, classified exclusively: multiple distinct candidates are conflicts; one existing candidate is exact; one incoming candidate is new. Bulk keep selects existing or the first incoming candidate when absent. Bulk incoming selects the first displayed distinct incoming candidate. Individual radio choices can override either bulk action; server choice validation is unchanged.
 
@@ -169,7 +187,14 @@ Capability blocks keep their inputs mounted; hidden inputs are disabled to avoid
 
 ## Review round 1 refinements
 
-Character action selection combines the text input with activation and resource selectors (`data-filter=action-choices`). Rows carry activation_key and resource_key; slot keys are spell_slot_1 through spell_slot_7, and each row shows its required slot level. Filters only change hidden and keep all checkbox inputs/values mounted.
+Character action selection combines search, activation, resource and live
+checkbox state («Все записи», «Добавлено», «Отсутствует»). The three selects
+share a row when space permits and have accessible labels. Slot keys are
+`spell_slot_1` through `spell_slot_7`. Inventory combines search and quantity
+state («Все предметы», «Экипировано» for positive quantities, «Не экипировано»
+for zero or empty). The quantity filter reacts after the edit is committed in
+the field. Filters only change visibility and keep inputs mounted and enabled
+for submission.
 
 Chat-read requests send URL-encoded `through_id` equal to the maximum rendered data-message-id, or 0 for an empty history. The backend must not mark later, unseen messages as read.
 

@@ -38,6 +38,22 @@ def test_master_and_player_boundaries(master):
     assert b'hx-swap-oob' in poll.content and b'<!doctype' not in poll.content.lower()
     assert player.get(reverse('game:data')).status_code == 302
 
+
+def test_player_skill_groups_match_in_initial_page_and_poll(master):
+    hero = Character.objects.create(name='Следопыт', character_class='Следопыт')
+    hero.skills.update(athletics=7, animal_handling=-2, arcana=4)
+    hero.save()
+    player = joined(hero)
+    for endpoint in ('player', 'player_poll'):
+        response = player.get(reverse(f'game:{endpoint}', args=[hero.pk]))
+        groups = response.context['skill_groups']
+        assert [len(group) for group in groups] == [1, 3, 5, 5, 4]
+        assert groups[0] == [{'label': 'Атлетика', 'value': 7}]
+        assert groups[2][1] == {'label': 'Магия', 'value': 4}
+        assert groups[3][-1] == {'label': 'Уход за животными', 'value': -2}
+        assert response.content.count(b'class="skill-group"') == 5
+        assert len(response.context['skill_rows']) == 18
+
 def test_catalog_crud_filters_stale_and_csrf(master):
     new = reverse('game:catalog_new', args=['event'])
     assert master.post(new, {'name':'Storm','description':'Rain','color':'blue','tags':'weather'}).status_code == 302

@@ -2,6 +2,17 @@ ABILITY_CHOICES = (("str", "Сила"), ("dex", "Ловкость"), ("con", "Т
 ABILITY_KEYS = tuple(key for key, _ in ABILITY_CHOICES)
 SKILL_CHOICES = (("acrobatics", "Акробатика"), ("animal_handling", "Уход за животными"), ("arcana", "Магия"), ("athletics", "Атлетика"), ("deception", "Обман"), ("history", "История"), ("insight", "Проницательность"), ("intimidation", "Запугивание"), ("investigation", "Расследование"), ("medicine", "Медицина"), ("nature", "Природа"), ("perception", "Внимательность"), ("performance", "Выступление"), ("persuasion", "Убеждение"), ("religion", "Религия"), ("sleight_of_hand", "Ловкость рук"), ("stealth", "Скрытность"), ("survival", "Выживание"))
 SKILL_KEYS = tuple(key for key, _ in SKILL_CHOICES)
+_SKILL_LABELS = dict(SKILL_CHOICES)
+SKILL_GROUPS = tuple(
+    tuple(sorted(((key, _SKILL_LABELS[key]) for key in keys), key=lambda skill: skill[1]))
+    for keys in (
+        ('athletics',),
+        ('acrobatics', 'sleight_of_hand', 'stealth'),
+        ('arcana', 'history', 'investigation', 'nature', 'religion'),
+        ('animal_handling', 'perception', 'medicine', 'insight', 'survival'),
+        ('deception', 'intimidation', 'performance', 'persuasion'),
+    )
+)
 COLOR_CHOICES = (("red", "Красный"), ("blue", "Синий"), ("green", "Зелёный"), ("orange", "Оранжевый"), ("yellow", "Жёлтый"), ("cyan", "Голубой"))
 ACTIVATION_CHOICES = (("action", "Действие"), ("bonus", "Бонусное действие"), ("reaction", "Реакция"), ("free", "Бесплатно"))
 ACTIVATION_SYMBOLS = {"action": "◯", "bonus": "△", "reaction": "☆", "free": ""}

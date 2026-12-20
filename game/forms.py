@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
 from django.db import transaction
 
-from .constants import ABILITY_CHOICES, SKILL_CHOICES, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_RESOURCE_CHOICES
+from .constants import ABILITY_CHOICES, SKILL_CHOICES, SKILL_GROUPS, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_RESOURCE_CHOICES
 from .models import (Character, CharacterResource, InventoryEntry, CharacterAction,
                      Item, Action, ChatMessage, MessageRecipient)
 from .validators import normalize_name
@@ -299,6 +299,10 @@ class CharacterForm(RevisionForm):
     @property
     def skill_rows(self):
         return [{'label':label,'field':self[f'skill_{key}']} for key,label in SKILL_CHOICES]
+
+    @property
+    def skill_groups(self):
+        return [[{'label':label,'field':self[f'skill_{key}']} for key,label in group] for group in SKILL_GROUPS]
 
     @property
     def slot_rows(self):

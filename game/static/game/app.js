@@ -117,17 +117,33 @@
     const needle = (controls.find(control => control.type === 'search')?.value || '').trim().toLocaleLowerCase('ru');
     const activation = controls.find(control => control.dataset.filterKey === 'activation')?.value || '';
     const resource = controls.find(control => control.dataset.filterKey === 'resource')?.value || '';
-    const filtering = !!(needle || activation || resource);
+    const selection = controls.find(control => control.dataset.filterKey === 'selection')?.value || '';
+    const filtering = !!(needle || activation || resource || selection);
     let matches = 0;
     qa('[data-search]', root).forEach(row => {
       row.hidden = !row.dataset.search.toLocaleLowerCase('ru').includes(needle) ||
-        (!!activation && row.dataset.activation !== activation) || (!!resource && row.dataset.resource !== resource);
+        (!!activation && row.dataset.activation !== activation) || (!!resource && row.dataset.resource !== resource) ||
+        (!!selection && !matchesSelection(row, selection));
       if (!row.hidden) matches++;
     });
     let empty = q('.no-filter-results', root);
     if (filtering && !matches && qa('[data-search]', root).length) {
       if (!empty) { empty = document.createElement('p'); empty.className = 'no-filter-results'; empty.textContent = 'Ничего не найдено. Попробуйте другой запрос.'; root.append(empty); }
     } else empty?.remove();
+  }
+  function matchesSelection(row, selection) {
+    const checkbox = q('input[type=checkbox]', row);
+    if (checkbox) return checkbox.checked === (selection === 'added');
+    const quantity = q('input[type=number]', row);
+    if (!quantity || quantity.validity.badInput) return false;
+    const count = quantity.value === '' ? 0 : quantity.valueAsNumber;
+    return selection === 'equipped' ? count > 0 : count === 0;
+  }
+  function updateChoiceFilter(field) {
+    if (!field.matches('.choice-row input')) return;
+    const choices = field.closest('.catalog-choices');
+    const filter = q(`[data-filter="${choices.id}"][data-filter-key="selection"]`);
+    if (filter?.value) applyFilter(filter);
   }
   function updateCapabilities(root = document) {
     qa('[data-capability]', root).forEach(block => {
@@ -240,15 +256,29 @@
   document.addEventListener('change', event => {
     if (event.target.matches('[name=recipients]')) syncSendQuantities(event.target.closest('form'));
     if (event.target.matches('[data-filter]')) applyFilter(event.target);
+    updateChoiceFilter(event.target);
     updateCapabilities();
     const form = event.target.closest('[data-preview-form]'); if (!form) return;
     updatePreview(form);
     if (event.target.type === 'file' && ['icon','portrait'].includes(event.target.name)) {
       const root = form.closest('.character-editor') || form.closest('.editor-layout');
-      const file = event.target.files[0]; if (!file) return;
+      const file = event.target.files[0];
+      if (event.target.name === 'portrait') {
+        const img = q('[data-preview-image]', root);
+        if (!img) return;
+        if (img.dataset.savedSrc === undefined) img.dataset.savedSrc = img.getAttribute('src') || '';
+        if (img.dataset.objectUrl) URL.revokeObjectURL(img.dataset.objectUrl);
+        if (file) img.dataset.objectUrl = URL.createObjectURL(file);
+        else delete img.dataset.objectUrl;
+        const src = img.dataset.objectUrl || img.dataset.savedSrc;
+        if (src) img.src = src;
+        else img.removeAttribute('src');
+        img.hidden = !src;
+        return;
+      }
+      if (!file) return;
       const url = URL.createObjectURL(file);
       qa('[data-preview-image]', root).forEach(img => { if (img.dataset.objectUrl) URL.revokeObjectURL(img.dataset.objectUrl); img.src = url; img.dataset.objectUrl = url; img.hidden = false; });
-      q('.preview-portrait>.portrait-empty',root)?.remove();
     }
   });
   document.addEventListener('submit', event => {
