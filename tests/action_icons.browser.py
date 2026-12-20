@@ -82,7 +82,7 @@ with sync_playwright() as p:
                 assert page.locator('.choice-row:visible .action-meta').count() == 0
                 page.locator('#action-activation-filter').select_option('')
                 assert page.locator('.choice-row:visible').count() == 2
-            images = page.locator('main img:not(.preview-portrait img)')
+            images = page.locator('main img:not(.portrait-upload img)')
             assert images.count() > 0
             for icon in images.all():
                 assert icon.evaluate("el => {const s=getComputedStyle(el); return s.borderTopWidth==='0px' && s.paddingTop==='0px' && s.boxShadow==='none'}"), (width, path)

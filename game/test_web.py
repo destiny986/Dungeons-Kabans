@@ -38,6 +38,22 @@ def test_master_and_player_boundaries(master):
     assert b'hx-swap-oob' in poll.content and b'<!doctype' not in poll.content.lower()
     assert player.get(reverse('game:data')).status_code == 302
 
+
+def test_player_skill_groups_match_in_initial_page_and_poll(master):
+    hero = Character.objects.create(name='Следопыт', character_class='Следопыт')
+    hero.skills.update(athletics=7, animal_handling=-2, arcana=4)
+    hero.save()
+    player = joined(hero)
+    for endpoint in ('player', 'player_poll'):
+        response = player.get(reverse(f'game:{endpoint}', args=[hero.pk]))
+        groups = response.context['skill_groups']
+        assert [len(group) for group in groups] == [1, 3, 5, 5, 4]
+        assert groups[0] == [{'label': 'Атлетика', 'value': 7}]
+        assert groups[2][1] == {'label': 'Магия', 'value': 4}
+        assert groups[3][-1] == {'label': 'Уход за животными', 'value': -2}
+        assert response.content.count(b'class="skill-group"') == 5
+        assert len(response.context['skill_rows']) == 18
+
 def test_catalog_crud_filters_stale_and_csrf(master):
     new = reverse('game:catalog_new', args=['event'])
     assert master.post(new, {'name':'Storm','description':'Rain','color':'blue','tags':'weather'}).status_code == 302
@@ -75,6 +91,90 @@ def png_upload():
     from django.core.files.uploadedfile import SimpleUploadedFile
     stream = io.BytesIO(); Image.new('RGBA',(4,4),'red').save(stream,format='PNG')
     return SimpleUploadedFile('icon.png',stream.getvalue(),content_type='image/png')
+
+
+@pytest.mark.parametrize('htmx', [False, True])
+def test_item_send_quantities_form_errors_and_private_chat(master, htmx):
+    from html.parser import HTMLParser
+    from game.models import Item, InventoryEntry, MediaAsset
+    class Inputs(HTMLParser):
+        def __init__(self, body):
+            super().__init__(); self.inputs = {}; self.feed(body)
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == 'input':
+                self.inputs[attrs.get('name', '') + ':' + attrs.get('value', '')] = attrs
+    a = Character.objects.create(name='Анна <img>', is_active=True)
+    b = Character.objects.create(name='Борис', is_active=True)
+    c = Character.objects.create(name='Не выбран', is_active=True)
+    pa, pb = joined(a), joined(b)
+    icon = MediaAsset.objects.create(digest='f' * 64, path='f.png', width=1, height=1)
+    item = Item.objects.create(name='Зелье', icon=icon)
+    url = reverse('game:catalog_send', args=['item', item.pk])
+    card = master.get(reverse('game:card', args=['item', item.pk])).content.decode()
+    attrs = Inputs(card).inputs[f'quantity_{a.pk}:1']
+    assert attrs['min'] == '1' and attrs['step'] == '1'
+    assert attrs['aria-label'] == 'Количество для Анна <img>'
+    key = uuid.uuid4()
+    posted_a = str(a.pk).upper()
+    data = {'recipients': [posted_a, b.pk], f'quantity_{posted_a}': '3', f'quantity_{b.pk}': '',
+            f'quantity_{c.pk}': 'wrong', 'request_id': key}
+    headers = {'HTTP_HX_REQUEST': 'true'} if htmx else {}
+    response = master.post(url, data, **headers)
+    assert response.status_code == 422
+    inputs = Inputs(response.content.decode()).inputs
+    assert inputs[f'quantity_{a.pk}:3']['value'] == '3'
+    assert inputs[f'quantity_{b.pk}:']['value'] == ''
+    assert 'checked' in inputs[f'recipients:{a.pk}']
+    assert inputs[f'request_id:{key}']['value'] == str(key)
+    assert not InventoryEntry.objects.exists()
+    data[f'quantity_{b.pk}'] = '7'
+    assert master.post(url, data, **headers).status_code == (200 if htmx else 302)
+    assert InventoryEntry.objects.get(character=a).quantity == 3
+    assert InventoryEntry.objects.get(character=b).quantity == 7
+    assert not InventoryEntry.objects.filter(character=c).exists()
+    for client, hero, own, foreign in [(pa, a, 3, 7), (pb, b, 7, 3)]:
+        body = client.get(reverse('game:player', args=[hero.pk])).content.decode()
+        assert f'Количество: {own}' in body
+        assert f'Количество: {foreign}' not in body
+    body = master.get(reverse('game:master')).content.decode()
+    assert 'Количество: 3' in body and 'Количество: 7' in body
+    assert master.post(url, data, **headers).status_code == (200 if htmx else 302)
+    assert ChatMessage.objects.filter(kind='item_grant').count() == 2
+
+
+@pytest.mark.parametrize('htmx', [False, True])
+@pytest.mark.parametrize('resource', ['none', 'spell_slot'])
+def test_duplicate_action_send_notice(master, htmx, resource):
+    from game.models import Action, CharacterAction, MediaAsset
+    icon = MediaAsset.objects.create(digest='d' * 64, path='d.png', width=1, height=1)
+    action = Action.objects.create(name='Огонь <script>', icon=icon, resource=resource,
+                                   slot_level=2 if resource == 'spell_slot' else None)
+    owner = Character.objects.create(name='Анна <img>', is_active=True)
+    new = Character.objects.create(name='Борис', is_active=True)
+    CharacterAction.objects.create(character=owner, action=action)
+    url = reverse('game:catalog_send', args=['action', action.pk])
+    data = {'recipients': [owner.pk, new.pk], 'request_id': uuid.uuid4()}
+    headers = {'HTTP_HX_REQUEST': 'true'} if htmx else {}
+    response = master.post(url, data, **headers)
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'Уже есть у персонажей' in body
+    assert '«Огонь &lt;script&gt;» уже есть у персонажей: Анна &lt;img&gt;.' in body
+    assert 'Борис' not in body
+    assert 'Понятно' in body
+    if htmx:
+        assert response.headers['HX-Trigger'] == '{"refresh":true}'
+        assert 'data-close' in body
+        assert '<!doctype' not in body.lower()
+    else:
+        assert '<!doctype html>' in body.lower()
+        assert f'href="{reverse("game:master")}"' in body
+    message = ChatMessage.objects.get()
+    assert list(message.recipients.values_list('pk', flat=True)) == [new.pk]
+    assert CharacterAction.objects.filter(action=action).count() == 2
+    assert master.post(url, data, **headers).context['result'] == response.context['result']
+    assert ChatMessage.objects.count() == 1
 
 def test_full_http_catalog_character_operations_archive(master,settings,tmp_path):
     from game.constants import ABILITY_CHOICES,SKILL_CHOICES

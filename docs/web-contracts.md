@@ -1,5 +1,45 @@
 # HTTP journal integration
 
+POST `/master/characters/<uuid:pk>/copy/` (`game:character_copy`) requires master
+capability, CSRF and a request UUID (`request_id`; absent UUID follows the shared
+operation helper's generation behavior). Success redirects to `game:characters`,
+including for an HTMX-marked request. Invalid input is 422; a deleted source is
+409. Errors render the full list with a Russian alert and keep the submitted
+request UUID for retry. GET is 405. Atomic authorization and durable replay are
+owned by `game.operations.copy_character`.
+
+The existing revoke POST accepts the fixed `return_to=characters` marker from
+the management page: it performs the same revocation and redirects to the full
+list. Other values do not select arbitrary redirect destinations; existing
+master-card HTMX refresh/close and ordinary index redirect remain unchanged.
+
+POST `/master/undo/` (`game:undo_last`) requires master capability and CSRF.
+Fields: `entry_id` (positive journal integer), `request_id` (UUID), optional
+`confirmed=1`. Without confirmation, validate the request/target and render an
+escaped, centered operation-specific confirmation with no writes. HTMX receives
+`undo_confirm.html`; ordinary forms receive `undo_confirm_page.html`. Both keep
+the exact target and UUID, including a pre-bound client operation key. Only
+confirmed POST delegates to the atomic undo service; target change is 409,
+invalid input 422. Success refreshes/closes the dialog or redirects to master.
+GET is 405. Replayed success remains safe even after its stack row was removed.
+
+Catalog item sends accept repeated `recipients` and `quantity_<UUID>` per selected
+recipient. Missing quantities default to 1; empty or invalid positive integers
+return 422. Unselected quantity fields are ignored. The service validates values
+and applies the entire grant atomically. Item errors render the full card with
+the recipient form open, error text, selected recipients, submitted quantities
+and the same request UUID. HTMX receives a card fragment; ordinary POST receives
+a full page. Existing event/action sends and successful responses are unchanged.
+
+GET `/master/chat/activity/?after=<id>` (`game:chat_activity`) requires master
+capability through `game.access`. `after` is required: ASCII digits representing
+0..9223372036854775807 (at most 19 characters). Invalid/missing values return
+400 JSON `{"error":"Некорректный идентификатор сообщения."}`. Success returns
+`{"count": N, "max_id": "ID"}` from `game.chat.master_activity`; IDs are strings,
+empty maximum is `"0"`. All responses are never-cache/no-store. No writes or
+read-cursor advancement occur; other methods return 405. Standard master access
+redirects apply to unauthorized requests.
+
 `game.urls` includes access routes and the real journal routes inside namespace
 `game`. `config.urls` exposes that namespace plus healthz. GameConfig.ready registers
 catalog lifecycle signals as well as the SQLite connection hook.
@@ -65,3 +105,12 @@ replays return the same acknowledgement. The response triggers refresh without
 closeDialog; other successful operations retain refresh/closeDialog behavior.
 Plain form action fallback retains its player-page redirect. Existing app.js
 centers confirmation fragments and refreshes the player OOB state; no JS change.
+
+Successful catalog action grants with `duplicate_recipients` render a notice in
+the existing dialog, triggering `refresh` without `closeDialog` (HTTP 200).
+The notice lists only skipped recipients and does not block grants to others.
+Without HTMX the same notice renders as a full page with a return link to the
+master page. Successful grants without duplicates retain refresh/closeDialog or
+redirect behavior. This notice also covers spells, which are catalog actions.
+
+POST `/master/chat/clear/` (`game:chat_clear`) requires master capability and CSRF. Without `confirmed=1` it renders the standard full-page confirmation with a retained/validated request UUID and no deletion. A confirmed request delegates to `clear_chat`, which rechecks master access atomically. Success uses the existing HTMX refresh/closeDialog response or redirects to the master page. GET is 405. Other open chats receive the empty history and cleared unread counts through normal polling.

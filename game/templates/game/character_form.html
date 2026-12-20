@@ -9,21 +9,23 @@
 </div>
 </div>
 <form method="post" enctype="multipart/form-data" class="character-editor" data-preview-form>{% csrf_token %}{% include 'game/_request_id.html' %}{% include 'game/_errors.html' %}{% include 'game/_hidden_fields.html' %}
-<div class="editor-layout">
-<div>
 <section class="paper form-section">
 <h2><span class="section-number">01</span> Личность
 </h2>
 <div class="form-grid">{% include 'game/_field.html' with field=form.name label='Имя персонажа' %}{% include 'game/_field.html' with field=form.character_class label='Класс персонажа' %}
-</div>{% include 'game/_field.html' with field=form.portrait label='Портрет · PNG' %}{% include 'game/_field.html' with field=form.backstory label='Предыстория' %}{% include 'game/_field.html' with field=form.traits label='Черты и свойства' %}
+</div>
+<div class="portrait-upload">
+{% include 'game/_field.html' with field=form.portrait label='Портрет · PNG' %}
+<img data-preview-image {% if object.portrait %}src="{% url 'game:media' object.portrait.digest %}"{% else %}hidden{% endif %} width="120" height="120" alt="Портрет персонажа">
+</div>
+{% include 'game/_field.html' with field=form.backstory label='Предыстория' %}{% include 'game/_field.html' with field=form.traits label='Черты и свойства' %}
 </section>
 <section class="paper form-section">
 <h2><span class="section-number">02</span> Характеристики
 </h2>
 <div class="form-grid health-fields">{% include 'game/_field.html' with field=form.health_current label='Текущее здоровье' %}{% include 'game/_field.html' with field=form.health_max label='Максимальное здоровье' %}{% include 'game/_field.html' with field=form.speed label='Скорость' %}{% include 'game/_field.html' with field=form.armor_class label='Класс доспеха' %}{% include 'game/_field.html' with field=form.proficiency_bonus label='Бонус мастерства' %}
 </div>
-<div class="ability-editor-heading"><span>Основная</span><span>Характеристика</span><span>Спасбросок</span>
-</div>
+<p class="ability-editor-heading panel-caption">Значение · характеристика · спасбросок</p>
 <div class="ability-editor">{% for row in form.ability_rows %}
 <div class="ability-edit-row">
 <div class="signed-input">
@@ -38,7 +40,9 @@
 </div>
 <h3>Навыки
 </h3>
-<div class="form-grid skills-editor">{% for row in form.skill_rows %}{% include 'game/_field.html' with field=row.field label=row.label %}{% endfor %}
+<div class="skill-groups">{% for group in form.skill_groups %}
+<div class="skill-group skills-editor">{% for row in group %}{% include 'game/_field.html' with field=row.field label=row.label %}{% endfor %}</div>
+{% endfor %}
 </div>
 </section>
 <section class="paper form-section">
@@ -107,12 +111,12 @@
 <label class="sr-only" for="action-choose-filter">Найти действие
 </label>
 <input id="action-choose-filter" type="search" placeholder="Поиск действий и заклинаний…" data-filter="action-choices">
-<div class="form-grid action-filters">
-<div class="field"><label for="action-activation-filter">Тип действия</label>
+<div class="choice-filters action-filters">
+<label class="sr-only" for="action-activation-filter">Тип действия</label>
 <select id="action-activation-filter" data-filter="action-choices" data-filter-key="activation">
 <option value="">Все типы</option><option value="action">Действие</option><option value="bonus">Бонусное действие</option><option value="reaction">Реакция</option><option value="free">Бесплатно</option>
-</select></div>
-<div class="field"><label for="action-resource-filter">Требуемый ресурс</label>
+</select>
+<label class="sr-only" for="action-resource-filter">Требуемый ресурс</label>
 <select id="action-resource-filter" data-filter="action-choices" data-filter-key="resource">
 <option value="">Все ресурсы</option><option value="none">Без ресурса</option>
 <option value="spell_slot_1">Ячейка заклинания · 1 уровень</option>
@@ -123,11 +127,15 @@
 <option value="spell_slot_6">Ячейка заклинания · 6 уровень</option>
 <option value="spell_slot_7">Ячейка заклинания · 7 уровень</option>
 <option value="rage">Ярость</option><option value="wildshape">Дикий облик</option>
-</select></div>
+</select>
+<label class="sr-only" for="action-selection-filter">Наличие у персонажа</label>
+<select id="action-selection-filter" data-filter="action-choices" data-filter-key="selection">
+<option value="">Все записи</option><option value="added">Добавлено</option><option value="missing">Отсутствует</option>
+</select>
 </div>
 <div id="action-choices" class="catalog-choices">{% for row in form.action_rows %}
 <div class="choice-row" data-activation="{{ row.activation_key }}" data-resource="{{ row.resource_key }}{% if row.resource_key == 'spell_slot' %}_{{ row.slot_level }}{% endif %}" data-search="{{ row.search_text }} {{ row.label }} {{ row.activation }} {{ row.resource }}">{% if row.icon %}<a href="{% url 'game:card' 'action' row.pk %}?preview=1" hx-get="{% url 'game:card' 'action' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog aria-label="Открыть карточку: {{ row.label }}"><img class="action-icon" src="{% url 'game:media' row.icon.digest %}" alt="" width="48" height="48"></a>{% endif %}
-<div><a href="{% url 'game:card' 'action' row.pk %}?preview=1" hx-get="{% url 'game:card' 'action' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog>{{ row.label }}</a>{% action_metadata row.activation_key row.resource_key row.slot_level %}
+<div class="choice-content"><a href="{% url 'game:card' 'action' row.pk %}?preview=1" hx-get="{% url 'game:card' 'action' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog>{{ row.label }}</a>{% action_metadata row.activation_key row.resource_key row.slot_level %}
 </div><label class="sr-only" for="{{ row.field.id_for_label }}">Выбрать действие: {{ row.label }}</label>{{ row.field }}{{ row.field.errors }}
 </div>{% empty %}
 <p class="help">Сначала создайте действия и заклинания в каталоге мастера.
@@ -137,66 +145,24 @@
 <section class="paper form-section">
 <h2><span class="section-number">06</span> Инвентарь
 </h2>
+<div class="choice-filters inventory-filters">
 <label class="sr-only" for="item-choose-filter">Найти предмет
 </label>
 <input id="item-choose-filter" type="search" placeholder="Поиск предметов…" data-filter="item-choices">
+<label class="sr-only" for="item-selection-filter">Наличие в инвентаре</label>
+<select id="item-selection-filter" data-filter="item-choices" data-filter-key="selection">
+<option value="">Все предметы</option><option value="equipped">Экипировано</option><option value="missing">Не экипировано</option>
+</select>
+</div>
 <div id="item-choices" class="catalog-choices">{% for row in form.item_rows %}
 <div class="choice-row" data-search="{{ row.search_text }} {{ row.label }}">{% if row.icon %}<a href="{% url 'game:card' 'item' row.pk %}?preview=1" hx-get="{% url 'game:card' 'item' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog aria-label="Открыть карточку: {{ row.label }}"><img class="item-icon" src="{% url 'game:media' row.icon.digest %}" alt="" width="48" height="48"></a>{% endif %}
-<div><a href="{% url 'game:card' 'item' row.pk %}?preview=1" hx-get="{% url 'game:card' 'item' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog>{{ row.label }}</a><small>Количество · 0, если нет в рюкзаке</small>
+<div class="choice-content"><a href="{% url 'game:card' 'item' row.pk %}?preview=1" hx-get="{% url 'game:card' 'item' row.pk %}?preview=1" hx-target="#dialog-content" data-dialog>{{ row.label }}</a>
 </div><label class="sr-only" for="{{ row.field.id_for_label }}">Количество предмета: {{ row.label }}</label>{{ row.field }}{{ row.field.errors }}
 </div>{% empty %}
 <p class="help">Сначала создайте предметы в каталоге мастера.
 </p>{% endfor %}
 </div>
 </section>
-</div>
-<aside class="preview-aside">
-<p class="eyebrow">На страницах дневника
-</p>
-<h2>Предпросмотр героя
-</h2>
-<section class="paper character-card">
-<div class="preview-portrait">{% if object.portrait %}<img data-preview-image src="{% url 'game:media' object.portrait.digest %}" alt="Портрет персонажа">{% else %}<img data-preview-image alt="Портрет персонажа" hidden><span class="portrait-empty">♙</span>{% endif %}
-</div>
-<h2 data-preview="name">{{ object.name|default:'Имя персонажа' }}
-</h2>
-<p data-preview="character_class">{{ object.character_class|default:'Класс персонажа' }}
-</p>
-<div class="health-text">♥ <span data-preview="health_current">{{ object.health_current|default:0 }}</span> / <span data-preview="health_max">{{ object.health_max|default:0 }}</span>
-</div>
-<dl class="quick-stats">
-<div>
-<dt>Скорость
-</dt>
-<dd data-preview="speed">{{ object.speed|default:0 }}
-</dd>
-</div>
-<div>
-<dt>КД
-</dt>
-<dd data-preview="armor_class">{{ object.armor_class|default:0 }}
-</dd>
-</div>
-<div>
-<dt>Мастерство
-</dt>
-<dd data-preview="proficiency_bonus">{{ object.proficiency_bonus|default:0 }}
-</dd>
-</div>
-</dl>
-</section>
-<section class="paper preview-full">
-<h3>Предыстория
-</h3>
-<p class="prose" data-preview="backstory">{{ object.backstory|default:'Здесь начинается история…' }}
-</p>
-<h3>Черты и свойства
-</h3>
-<p class="prose" data-preview="traits">{{ object.traits|default:'Особые черты героя' }}
-</p>
-</section>
-</aside>
-</div>
 <div class="sticky-save"><span>Запишите героя в историю</span>
 <div class="button-row"><a class="button secondary" href="{% url 'game:characters' %}">Отмена</a>
 <button class="button" type="submit">Сохранить персонажа

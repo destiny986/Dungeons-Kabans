@@ -3,6 +3,11 @@
   'use strict';
   const q = (selector, root = document) => root.querySelector(selector);
   const qa = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  function syncSendQuantities(root = document) {
+    qa('[data-send-quantity]', root).forEach(input => {
+      input.disabled = !q('[name=recipients]', input.closest('.send-recipient')).checked;
+    });
+  }
   const appDialog = q('#app-dialog');
   let focusReturn = null, anchorPoint = null, grid = null, notificationTimer;
   const confirmed = new WeakSet();
@@ -112,17 +117,33 @@
     const needle = (controls.find(control => control.type === 'search')?.value || '').trim().toLocaleLowerCase('ru');
     const activation = controls.find(control => control.dataset.filterKey === 'activation')?.value || '';
     const resource = controls.find(control => control.dataset.filterKey === 'resource')?.value || '';
-    const filtering = !!(needle || activation || resource);
+    const selection = controls.find(control => control.dataset.filterKey === 'selection')?.value || '';
+    const filtering = !!(needle || activation || resource || selection);
     let matches = 0;
     qa('[data-search]', root).forEach(row => {
       row.hidden = !row.dataset.search.toLocaleLowerCase('ru').includes(needle) ||
-        (!!activation && row.dataset.activation !== activation) || (!!resource && row.dataset.resource !== resource);
+        (!!activation && row.dataset.activation !== activation) || (!!resource && row.dataset.resource !== resource) ||
+        (!!selection && !matchesSelection(row, selection));
       if (!row.hidden) matches++;
     });
     let empty = q('.no-filter-results', root);
     if (filtering && !matches && qa('[data-search]', root).length) {
       if (!empty) { empty = document.createElement('p'); empty.className = 'no-filter-results'; empty.textContent = 'Ничего не найдено. Попробуйте другой запрос.'; root.append(empty); }
     } else empty?.remove();
+  }
+  function matchesSelection(row, selection) {
+    const checkbox = q('input[type=checkbox]', row);
+    if (checkbox) return checkbox.checked === (selection === 'added');
+    const quantity = q('input[type=number]', row);
+    if (!quantity || quantity.validity.badInput) return false;
+    const count = quantity.value === '' ? 0 : quantity.valueAsNumber;
+    return selection === 'equipped' ? count > 0 : count === 0;
+  }
+  function updateChoiceFilter(field) {
+    if (!field.matches('.choice-row input')) return;
+    const choices = field.closest('.catalog-choices');
+    const filter = q(`[data-filter="${choices.id}"][data-filter-key="selection"]`);
+    if (filter?.value) applyFilter(filter);
   }
   function updateCapabilities(root = document) {
     qa('[data-capability]', root).forEach(block => {
@@ -212,7 +233,11 @@
       const selected = choices.find(input => value ? input.value === value : input.value.startsWith('incoming_')) || choices[0];
       if (selected) selected.checked = true;
     });
-    const all = event.target.closest('[data-select-all],[data-select-none]'); if (all) qa('input[name=recipients]', all.closest('form')).forEach(input => { input.checked = all.hasAttribute('data-select-all'); });
+    const all = event.target.closest('[data-select-all],[data-select-none]'); if (all) {
+      const form = all.closest('form');
+      qa('input[name=recipients]', form).forEach(input => { input.checked = all.hasAttribute('data-select-all'); });
+      syncSendQuantities(form);
+    }
     const quantity = event.target.closest('[data-quantity-all]'); if (quantity) { q('[name=quantity]', quantity.closest('form')).value = quantity.dataset.quantityAll; notify('Выбраны все предметы. Нажмите «Удалить» для подтверждения.'); }
     const copy = event.target.closest('[data-copy]'); if (copy) { const input = document.getElementById(copy.dataset.copy); if (input) { input.select(); if (navigator.clipboard?.writeText) navigator.clipboard.writeText(input.value).then(() => notify('Ссылка скопирована')).catch(() => notify('Выделите и скопируйте ссылку')); else { document.execCommand('copy'); notify('Ссылка скопирована'); } } }
   });
@@ -229,16 +254,31 @@
     const form = event.target.closest('[data-preview-form]'); if (form) updatePreview(form);
   });
   document.addEventListener('change', event => {
+    if (event.target.matches('[name=recipients]')) syncSendQuantities(event.target.closest('form'));
     if (event.target.matches('[data-filter]')) applyFilter(event.target);
+    updateChoiceFilter(event.target);
     updateCapabilities();
     const form = event.target.closest('[data-preview-form]'); if (!form) return;
     updatePreview(form);
     if (event.target.type === 'file' && ['icon','portrait'].includes(event.target.name)) {
       const root = form.closest('.character-editor') || form.closest('.editor-layout');
-      const file = event.target.files[0]; if (!file) return;
+      const file = event.target.files[0];
+      if (event.target.name === 'portrait') {
+        const img = q('[data-preview-image]', root);
+        if (!img) return;
+        if (img.dataset.savedSrc === undefined) img.dataset.savedSrc = img.getAttribute('src') || '';
+        if (img.dataset.objectUrl) URL.revokeObjectURL(img.dataset.objectUrl);
+        if (file) img.dataset.objectUrl = URL.createObjectURL(file);
+        else delete img.dataset.objectUrl;
+        const src = img.dataset.objectUrl || img.dataset.savedSrc;
+        if (src) img.src = src;
+        else img.removeAttribute('src');
+        img.hidden = !src;
+        return;
+      }
+      if (!file) return;
       const url = URL.createObjectURL(file);
       qa('[data-preview-image]', root).forEach(img => { if (img.dataset.objectUrl) URL.revokeObjectURL(img.dataset.objectUrl); img.src = url; img.dataset.objectUrl = url; img.hidden = false; });
-      q('.preview-portrait>.portrait-empty',root)?.remove();
     }
   });
   document.addEventListener('submit', event => {
@@ -248,7 +288,12 @@
     if (form.dataset.confirm && !confirmed.has(form)) {
       event.preventDefault(); event.stopImmediatePropagation();
       const confirmation = document.createElement('dialog'); confirmation.setAttribute('aria-label','Подтверждение'); confirmation.append(q('#confirm-template').content.cloneNode(true)); q('[data-confirm-text]',confirmation).textContent = form.dataset.confirm; document.body.append(confirmation);
-      q('[data-confirm-yes]',confirmation).addEventListener('click', () => { confirmed.add(form); confirmation.close(); form.requestSubmit(event.submitter || undefined); confirmed.delete(form); });
+      q('[data-confirm-yes]',confirmation).addEventListener('click', () => {
+        const field = form.dataset.confirmField ? form.elements.namedItem(form.dataset.confirmField) : null;
+        if (field) field.value = '1';
+        confirmed.add(form); confirmation.close(); form.requestSubmit(event.submitter || undefined); confirmed.delete(form);
+        if (field) field.value = '';
+      });
       confirmation.addEventListener('close', () => confirmation.remove(), {once:true}); openDialog(confirmation, null, event.submitter || form); return;
     }
     const key = q('[name=request_id]',form);
@@ -269,15 +314,17 @@
     // Local player menus stay alive while open; their next poll catches up on close.
     if (target.querySelector('dialog[open]')) { event.detail.shouldSwap = false; return; }
     if (target.matches('[data-chat-scroll]')) scrollState.set(target.id, {top:target.scrollTop,bottom:target.scrollHeight-target.scrollTop-target.clientHeight < 45});
+    if (target.id === 'master-players') scrollState.set(target.id, {top:q('.players-list',target)?.scrollTop || 0,selector:'.players-list'});
     if (target.id === 'chat-recipient') target.dataset.savedValue = target.value;
   });
   document.addEventListener('htmx:oobAfterSwap', event => {
     const target = event.detail.target; if (!target) return;
-    if (scrollState.has(target.id)) { const state = scrollState.get(target.id); target.scrollTop = state.bottom ? target.scrollHeight : state.top; scrollState.delete(target.id); }
+    if (scrollState.has(target.id)) { const state = scrollState.get(target.id), scrolling = state.selector ? q(state.selector,target) : target; if (scrolling) scrolling.scrollTop = state.bottom ? scrolling.scrollHeight : state.top; scrollState.delete(target.id); }
     if (target.id === 'chat-recipient' && target.dataset.savedValue) { target.value = target.dataset.savedValue; delete target.dataset.savedValue; }
     qa('[data-filter]').forEach(applyFilter); markRead();
   });
   document.addEventListener('htmx:afterSwap', event => {
+    syncSendQuantities(event.detail.target);
     if (event.detail.target?.id === 'dialog-content' && event.detail.target.textContent.trim()) { openDialog(appDialog, anchorPoint, focusReturn); anchorPoint = null; }
   });
   document.addEventListener('htmx:afterRequest', event => {
@@ -301,5 +348,5 @@
   document.addEventListener('closeDialog', () => closeDialog());
   document.addEventListener('refresh', event => { if (event.target !== q('#poller')) refresh(); });
   qa('[data-chat-scroll]').forEach(chat => { chat.scrollTop = chat.scrollHeight; });
-  qa('[data-preview-form]').forEach(updatePreview); updateCapabilities(); initGrid();
+  qa('[data-preview-form]').forEach(updatePreview); updateCapabilities(); initGrid(); syncSendQuantities();
 })();
