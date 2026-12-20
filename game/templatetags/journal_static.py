@@ -11,7 +11,7 @@ register = template.Library()
 @register.simple_tag
 def journal_static(path):
     url = static(path)
-    if settings.IS_LOCAL and settings.DEBUG:
+    if settings.DEBUG:
         source = finders.find(path)
         if source:
             info = Path(source).stat()

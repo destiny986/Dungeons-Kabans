@@ -103,10 +103,7 @@ def protected_media(request, digest):
         path = (root / asset.path).resolve()
         if not path.is_relative_to(root) or not path.is_file() or asset.path != f'{asset.digest}.png':
             raise Http404
-        if settings.DEBUG:
-            response = FileResponse(path.open('rb'), content_type='image/png')
-        else:
-            response = HttpResponse(content_type='image/png', headers={'X-Accel-Redirect': f'/_protected_media/{asset.digest}.png'})
+        response = FileResponse(path.open('rb'), content_type='image/png')
     except (OSError, ValueError, RuntimeError):
         raise Http404 from None
     response['Cache-Control'] = 'private, no-store'

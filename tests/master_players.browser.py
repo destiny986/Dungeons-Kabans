@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 os.environ['DATA_DIR'] = tempfile.mkdtemp(prefix='data-', dir=ARTIFACTS)
 os.environ['MEDIA_ROOT'] = str(Path(os.environ['DATA_DIR']) / 'media')
 os.environ['IMPORT_ROOT'] = str(Path(os.environ['DATA_DIR']) / 'imports')
-os.environ['DJANGO_ENV'] = 'local'
+os.environ['DJANGO_DEBUG'] = 'true'
 os.environ['DJANGO_ALLOW_ASYNC_UNSAFE'] = 'true'
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 

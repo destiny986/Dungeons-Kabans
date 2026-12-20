@@ -68,8 +68,7 @@ resource.refresh_from_db()
 assert resource.current == 0 and ChatMessage.objects.count() == 2 and Operation.objects.count() == 2
 print('FILE_SQLITE_WAL_IMMEDIATE: last-slot and duplicate UUID races passed')
 '''
-    env = {**os.environ, 'DATA_DIR': str(tmp_path), 'DJANGO_SETTINGS_MODULE': 'config.settings',
-           'DJANGO_ENV': 'local'}
+    env = {**os.environ, 'DATA_DIR': str(tmp_path), 'DJANGO_SETTINGS_MODULE': 'config.settings'}
     result = subprocess.run([sys.executable, '-c', script], env=env, text=True,
                             capture_output=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr

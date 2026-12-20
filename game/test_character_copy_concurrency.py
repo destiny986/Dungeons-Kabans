@@ -62,7 +62,7 @@ assert Operation.objects.count() == 3
 print('COPY_SQLITE_RACES_OK')
 '''
     env = {**os.environ, 'DATA_DIR': str(tmp_path), 'DJANGO_SETTINGS_MODULE': 'config.settings',
-           'DJANGO_ENV': 'local', 'PYTHONIOENCODING': 'utf-8'}
+           'PYTHONIOENCODING': 'utf-8'}
     result = subprocess.run([sys.executable, '-c', script], env=env, text=True,
         encoding='utf-8', capture_output=True, timeout=60, cwd=Path(__file__).resolve().parents[1])
     assert result.returncode == 0, result.stdout + result.stderr

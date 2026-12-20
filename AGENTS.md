@@ -4,7 +4,7 @@
 
 - Все последующие изменения кода, документации и результаты работы сохранять в `C:\dev\Dungeons-Kabans`.
 - Если чат или инструмент открыт в другой копии, в том числе в `.codex/worktrees`, перед работой перейти в `C:\dev\Dungeons-Kabans` и явно указывать её как рабочую директорию команд.
-- Не оставлять итоговые изменения только во временной копии или отдельном worktree. Новые worktree создавать только по явному запросу пользователя; ветки Git можно использовать в основной папке.
+- Работать в ветке `main` основной папки. Новые ветки и worktree создавать по явному запросу пользователя.
 - Локальные данные, изображения и служебные результаты также хранить внутри основной папки, соблюдая `.gitignore`. Секреты и рабочие базы не добавлять в Git.
 
 ## Назначение и стек
@@ -14,7 +14,7 @@
 Приложение списывает ресурсы и записывает действия, но не рассчитывает урон,
 эффекты и правила D&D. Сохранять русский язык интерфейса и сообщений об ошибках.
 
-Стек: Python 3.12, Django 5.2 LTS, SQLite, Django templates, HTMX и GridStack.
+Стек: Python 3.12, Django 5.2 LTS, Waitress, SQLite, Django templates, HTMX и GridStack.
 Зависимости закреплены в `requirements.txt`. Клиентские библиотеки находятся в
 `game/static/game/vendor/`; приложение работает без CDN и сборки JavaScript.
 
@@ -32,7 +32,7 @@
 - `game/templates/game/`, `game/static/game/` — интерфейс, CSS и JavaScript.
 - `game/management/commands/` — локальный запуск, настройка мастера и очистка импортов.
 - `game/test_*.py`, `tests/` — Python-тесты и JavaScript-проверка массового выбора.
-- `deploy/`, `Dockerfile`, `compose.production.yaml`, `.github/workflows/ci.yml` — доставка и CI.
+- `tests/serve_game_smoke.py`, `.github/workflows/ci.yml` — проверка реального HTTP-запуска и CI на Windows.
 
 ## Окружение и запуск
 
@@ -44,17 +44,18 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Локальный запуск:
+Для запуска в домашней сети укажите закреплённый IPv4 компьютера и порт.
 
 ```powershell
-.\.venv\Scripts\python.exe manage.py serve_game
+.\.venv\Scripts\python.exe manage.py serve_game 192.168.1.50:8000
 ```
 
 `serve_game` применяет миграции, настраивает мастера, собирает статику и запускает
-сервер на `127.0.0.1:8000`. При первом запуске нужен пароль из `MASTER_PASSWORD`
-либо интерактивный ввод. Команда предназначена только для `DJANGO_ENV=local`.
-Django сам не загружает `.env`: переменные задаёт окружение процесса;
-`.env.example` служит справочником. Не выводить секреты при диагностике.
+Waitress с выключенным `DEBUG`. Явный аргумент имеет приоритет над `GAME_ADDRESS`.
+По умолчанию команда привязывается к `127.0.0.1:8000`. Адрес игры и QR-приглашений
+совпадает с адресом запуска. При первом запуске нужен пароль из `MASTER_PASSWORD`
+либо интерактивный ввод. Переменные задаёт окружение процесса, а `.env.example`
+служит справочником. Не выводить секреты при диагностике.
 
 ## Проверки изменений
 
@@ -65,7 +66,11 @@ Django сам не загружает `.env`: переменные задаёт 
 .\.venv\Scripts\python.exe manage.py check
 .\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
 node --check game/static/game/app.js
+node --check game/static/game/master_activity.js
 node tests/import_bulk.test.cjs
+node tests/catalog_preview.test.cjs
+node tests/chat_activity.test.cjs
+.\.venv\Scripts\python.exe tests/serve_game_smoke.py
 ```
 
 Для быстрой проверки области можно указать модуль, например
@@ -73,10 +78,8 @@ node tests/import_bulk.test.cjs
 После изменений моделей создавать и включать соответствующие миграции.
 Тестировать на отдельной тестовой базе и временных каталогах; проверка
 конкурентности использует файловую SQLite. Не использовать рабочую базу для тестовых данных.
-Node.js нужен для JavaScript-проверок, но не для запуска приложения.
-При изменениях доставки учитывать дополнительные проверки CI: production
-`check --deploy --fail-level WARNING`, `bash -n` для shell-скриптов и Docker smoke.
-Shell-скрипты сохранять с LF согласно `.gitattributes`.
+Node.js нужен для JavaScript-проверок. CI запускает проверки на Windows при push
+в `main`. Проверка HTTP запускает отдельный сервер с временной SQLite.
 Для изменений только документации достаточно проверить ссылки и `git diff --check`.
 
 ## Правила изменения поведения
@@ -99,7 +102,7 @@ Shell-скрипты сохранять с LF согласно `.gitattributes`.
   обновлять соответствующую документацию. Не редактировать сторонние vendor-файлы
   как обычный код приложения.
 
-## Локальные данные и доставка
+## Локальные данные
 
 `data/db.sqlite3` — рабочая база, `data/media/` — изображения,
 `data/imports/` — временные импорты. Пути переопределяются через `DATA_DIR`,
@@ -108,10 +111,9 @@ Git и не нужны в commit/push. Не добавлять принудит�
 виртуальные окружения, `staticfiles/` и служебные артефакты. Перенос данных
 выполняется отдельно от Git; игровой ZIP не включает чат, пароли и сессии.
 
-Push в `release` запускает доставку после CI. Без прямого запроса пользователя
-не отправлять эту ветку и не изменять производственный сервер. Данные хранятся
-вне образа; автоматических резервных копий и отката нет. Учитывать совместимость
-миграций при изменениях доставки.
+Сохранять `DATA_DIR/.django-secret-key` вместе с локальной базой при резервном
+копировании. Ключ можно задать и через `DJANGO_SECRET_KEY`. Для сквозных
+проверок игры использовать временные каталоги и отдельный порт.
 
 ## Основные документы
 
@@ -123,7 +125,6 @@ Push в `release` запускает доставку после CI. Без пр
   [docs/archive-format.md](docs/archive-format.md) — формы, PNG и перенос данных.
 - [docs/web-contracts.md](docs/web-contracts.md),
   [docs/ui-contracts.md](docs/ui-contracts.md) — HTTP и интерфейс.
-- [docs/deployment.md](docs/deployment.md) — Docker, nginx и доставка.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — согласованные требования и план.
 - [docs/verification.md](docs/verification.md) — история проверок; результаты
   предыдущего запуска не заменяют проверку текущих изменений.

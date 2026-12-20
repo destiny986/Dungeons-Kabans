@@ -140,11 +140,11 @@ def test_invitation_is_reusable_digest_only_and_public_port(client, master, sett
     assert client.post(reverse('game:invite', args=[a.pk])).status_code == 302
     assert client.post(reverse('game:master_login'), {'password': 'wrong'}).status_code == 400
     client.post(reverse('game:master_login'), {'password': 'test-master-secret'})
-    settings.PUBLIC_BASE_URL = 'https://example.org:9443'
+    settings.PUBLIC_BASE_URL = 'http://192.168.10.5:8765'
     assert client.get(reverse('game:invite', args=[a.pk])).status_code == 405
     response = client.post(reverse('game:invite', args=[a.pk]))
     assert response.status_code == 200
-    assert response.context['link'] == 'https://example.org:9443' + reverse('game:join', args=[token])
+    assert response.context['link'] == 'http://192.168.10.5:8765' + reverse('game:join', args=[token])
     assert response.context['qr_data_uri'].startswith('data:image/png;base64,')
     assert 'no-store' in response['Cache-Control'] and response['Referrer-Policy'] == 'no-referrer'
     for bad in ['malformed', token + 'x']:
@@ -160,7 +160,7 @@ def asset(root, value):
 
 def test_protected_media_permission_and_delivery(client, master, settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
-    settings.DEBUG = True
+    settings.DEBUG = False
     own, foreign, unused = [asset(tmp_path, v) for v in ['own', 'foreign', 'unused']]
     a = hero(portrait=own)
     hero('Other', portrait=foreign)
@@ -169,13 +169,14 @@ def test_protected_media_permission_and_delivery(client, master, settings, tmp_p
     join(client, a)
     response = client.get(url(own))
     assert response.status_code == 200 and response['Content-Type'] == 'image/png'
-    response.close()
+    assert b''.join(response.streaming_content) == b'png'
+    assert response['Cache-Control'] == 'private, no-store'
     assert client.get(url(foreign)).status_code == 404
     assert client.get(url(unused)).status_code == 404
     client.post(reverse('game:master_login'), {'password': 'test-master-secret'})
-    settings.DEBUG = False
     response = client.get(url(unused))
-    assert response.status_code == 200 and response['X-Accel-Redirect'] == '/_protected_media/' + unused.digest + '.png'
+    assert response.status_code == 200
+    assert b''.join(response.streaming_content) == b'png'
     unused.path = '../outside.png'
     unused.save()
     assert client.get(url(unused)).status_code == 404

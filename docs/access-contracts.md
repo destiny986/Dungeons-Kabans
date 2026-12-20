@@ -10,10 +10,25 @@ Use `@master_required` for master endpoints. Use `@character_required` for endpo
 
 Include/concatenate `game.access_urls.urlpatterns` inside the `game` namespace alongside real application routes. Names provided: `index`, `master_login`, `join(token)`, `invite(pk)`, `revoke(pk)`, `media(digest)`. Access redirects also require `game:master` and `game:player(pk)`, supplied by application integration. No product placeholder routes are provided.
 
-Master login accepts POST `password`, authenticates and rotates the session key, migrating all CharacterGrant session keys. Existing session data survives. Invalid credentials render `index.html` with field errors and HTTP 400. Sessions retain the foundation's 30-day lifetime. Invite and revoke are master-only POST endpoints protected by CSRF; invite POST follows the coordinator's integration ruling because first display creates metadata. Join GET deliberately redeems immediately then redirects to player. Invite/join responses use no-store and no-referrer headers. Invitation UI context follows `docs/ui-contracts.md`; QR PNG generation is local. `PUBLIC_BASE_URL` is preferred, preserving its configured port; an empty setting uses Django's validated request host.
+Master login accepts POST `password`, authenticates and rotates the session key,
+migrating all CharacterGrant session keys. Existing session data survives.
+Invalid credentials render `index.html` with field errors and HTTP 400. Sessions
+retain their 30-day lifetime. Invite and revoke are master-only POST endpoints
+protected by CSRF. Join GET redeems immediately and redirects to the player page.
+Invite and join responses use no-store and no-referrer headers.
+`serve_game` sets the HTTP origin for invitation links and QR codes to its own
+IPv4 address and port. Other entry points build invitations from the validated
+request host. QR PNG generation is local.
 
-Media GET returns 404 for denied or unavailable assets. Master can read any asset; valid browser grants can read their portraits, inventory/action icons, and item/action icons referenced by their received or sent chat. Paths must be flat `<digest>.png`, resolve to a regular file within MEDIA_ROOT, and never escape it through symlinks. DEBUG returns FileResponse; production returns `X-Accel-Redirect: /_protected_media/<digest>.png`. Both use image/png and private/no-store. Reverse-proxy internal media configuration remains required.
+Media GET returns 404 for denied or unavailable assets. The master can read
+any asset. Valid browser grants can read their portraits, inventory and action
+icons, and icons referenced by their received or sent chat. Paths must be flat
+`<digest>.png` files that resolve inside `MEDIA_ROOT`. Django streams allowed
+files as `image/png` with `Cache-Control: private, no-store`.
 
 `manage.py bootstrap_master` reads `settings.MASTER_PASSWORD` (populated from environment), rejects empty values and accepts no password argument. Repeated identical passwords retain the exact encoded hash, even when the preferred hasher changes. A changed password replaces the hash and invalidates master access on its next permission check.
 
-Deployment must suppress/redact `/join/` paths in reverse-proxy and application access logs; response headers cannot control infrastructure logging. No logging/settings files are owned by this module. Rotating SECRET_KEY invalidates signatures and master auth hashes. The Windows test environment cannot create symlinks without additional privilege, so that one filesystem test skips locally; path traversal and missing files are tested.
+The application redacts credentials in `/join/` paths in Django and Waitress
+logs. Rotating `SECRET_KEY` invalidates invitation signatures and master auth
+hashes. The filesystem test for symlinks may skip on Windows accounts that
+lack permission to create them. Traversal and missing files are tested separately.

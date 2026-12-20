@@ -17,8 +17,8 @@ ARTIFACTS = ROOT / '.browser-artifacts' / 'character-editor'
 ARTIFACTS.mkdir(parents=True, exist_ok=True)
 database = tempfile.TemporaryDirectory(dir=ARTIFACTS)
 os.environ.update(DATA_DIR=database.name, MEDIA_ROOT=str(Path(database.name) / 'media'),
-                  IMPORT_ROOT=str(Path(database.name) / 'imports'), DJANGO_ENV='local',
-                  DJANGO_ALLOWED_HOSTS='127.0.0.1,testserver', DJANGO_SETTINGS_MODULE='config.settings')
+                  IMPORT_ROOT=str(Path(database.name) / 'imports'), DJANGO_DEBUG='true',
+                  DJANGO_SETTINGS_MODULE='config.settings')
 
 import django
 django.setup()
@@ -37,6 +37,7 @@ from game.test_forms import character_data
 from game.test_media import png
 from playwright.sync_api import expect, sync_playwright
 
+settings.ALLOWED_HOSTS = ['127.0.0.1', 'testserver']
 settings.STORAGES['staticfiles'] = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}
 call_command('migrate', verbosity=0)
 get_user_model().objects.create_user(username='master', password='browser-only')

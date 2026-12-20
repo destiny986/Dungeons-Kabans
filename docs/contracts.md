@@ -33,8 +33,25 @@ Implicit IDs for resource, inventory, action grant and recipient rows are BigAut
 
 ## Runtime
 
-Environment variables: DJANGO_ENV (`local` default; use `production` when deployed), DJANGO_DEBUG (local only), DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS, DJANGO_CSRF_TRUSTED_ORIGINS, PUBLIC_BASE_URL, MASTER_PASSWORD, DATA_DIR, MEDIA_ROOT, IMPORT_ROOT, STATIC_ROOT, TIME_ZONE. Production requires explicit secret and hosts. `.env.example` documents values; `.env` loading belongs to the process launcher. SQLite database DATA_DIR/db.sqlite3 persists; WAL on connection, timeout20 and IMMEDIATE transactions; no ATOMIC_REQUESTS. DB sessions use dk_sessionid and dk_csrftoken, 30 days. Public collected static files use WhiteNoise.
+The process environment supplies `GAME_ADDRESS`, `DJANGO_DEBUG`, `DJANGO_SECRET_KEY`,
+`MASTER_PASSWORD`, `DATA_DIR`, `MEDIA_ROOT`, `IMPORT_ROOT`, `STATIC_ROOT` and
+`TIME_ZONE`. See [the environment example](../.env.example). Django reads variables
+from the process environment.
 
-GET `/healthz/` SELECTs the database and returns `{status:ok}` or generic `{status:unavailable}` with503; other methods405. No product routes, permission services, import services or operation service are provided in this foundation.
+The optional `serve_game` address overrides `GAME_ADDRESS`. The default is
+`127.0.0.1:8000`. Use a specific private IPv4 address for HTTP on the home network.
+The command adds that host to Django's allowlist and uses its exact address and
+port for invitations. It applies migrations, configures the master, collects
+static files and runs Waitress with `DEBUG=False` and a 64 MiB request body limit.
+WhiteNoise serves files under the public `STATIC_ROOT`. It must be separate
+from the media and import directories and must not contain the data directory.
+`DJANGO_DEBUG` can enable development settings with `runserver`.
 
-Production HTTPS: `SECURE_SSL_REDIRECT` is enabled outside local mode; only `^healthz/$` is exempt for internal Docker probes. `SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO","https")` trusts the loopback reverse proxy. HSTS stays disabled (`SECURE_HSTS_SECONDS=0`, intentional `security.W004` suppression): unrelated services share the IP on other ports, while HSTS applies to the entire hostname/IP and cannot be scoped by port. No includeSubDomains or preload policy is enabled. Deployment checks require a random production secret of at least 50 characters.
+SQLite persists in `DATA_DIR/db.sqlite3`, uses WAL, a 20-second timeout and
+IMMEDIATE transactions. `ATOMIC_REQUESTS` is off. Django uses database sessions
+with a 30-day lifetime and the `dk_sessionid` and `dk_csrftoken` cookies.
+`DATA_DIR/.django-secret-key` stores a generated key when the environment supplies
+no key. Keep it with the local database to retain sessions and invitation signatures.
+
+GET `/healthz/` queries SQLite and returns `{"status":"ok"}`. An unavailable
+database gives HTTP 503 with `{"status":"unavailable"}`. Other methods return 405.

@@ -142,7 +142,8 @@ Master panel wrappers (GridStack nodes) and all filters remain untouched by poll
 ## Client behavior
 
 Local debug pages version the shared `app.js` URL with its source file metadata
-so a reloaded page picks up script changes. Production uses the static manifest.
+so a reloaded page picks up script changes. The game launched through
+`serve_game` uses the collected static manifest.
 
 The master page alone loads `master_activity.js` configured by `data-activity-url`.
 Chat rows expose `data-message-kind` alongside `data-message-id`. Initial rendered
