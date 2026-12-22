@@ -1,8 +1,8 @@
-{% load action_metadata %}
+{% load action_metadata item_description %}
 <article class="import-card {% if kind == 'event' %}event-{{ object.color }}{% endif %}">
-<h3>{{ object.name }}
+<h3>{% if kind == 'item' %}{% item_title object.name object.description %}{% else %}{{ object.name }}{% endif %}
 </h3>{% if object.preview_icon %}<img{% if kind == 'item' %} class="item-icon"{% elif kind == 'action' %} class="action-icon"{% endif %} src="{{ object.preview_icon }}" alt="" width="64" height="64">{% elif object.icon %}<img{% if kind == 'item' %} class="item-icon"{% elif kind == 'action' %} class="action-icon"{% endif %} src="{% url 'game:media' object.icon.digest %}" alt="" width="64" height="64">{% endif %}
-<div class="prose">{{ object.description|linebreaksbr }}
+<div class="prose{% if kind == 'item' %} item-description{% endif %}">{% if kind == 'item' %}{{ object.description|item_description|linebreaksbr }}{% else %}{{ object.description|linebreaksbr }}{% endif %}
 </div>{% if kind == 'action' %}
 {% action_metadata object.activation object.resource object.slot_level %}{% endif %}
 <div class="tags">{% for tag in object.tags %}<span>{{ tag }}</span>{% endfor %}

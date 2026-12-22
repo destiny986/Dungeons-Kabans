@@ -1,12 +1,12 @@
-{% load action_metadata %}
+{% load action_metadata item_description %}
 <p class="eyebrow">{% if kind == 'event' %}Событие{% elif kind == 'item' %}Предмет{% else %}Действие / заклинание{% endif %}
 </p>
 <div class="detail-title">{% if kind != 'event' %}{% if object.icon or preview %}<img class="detail-icon{% if kind == 'item' %} item-icon{% elif kind == 'action' %} action-icon{% endif %}" {% if preview %}data-preview-image {% endif %}{% if object.icon %}src="{% url 'game:media' object.icon.digest %}"{% else %}hidden{% endif %} width="64" height="64" alt="">{% endif %}{% endif %}
-<h2{% if preview %} data-preview="name"{% endif %}>{{ object.name|default_if_none:'' }}
+<h2{% if preview %}{% if kind == 'item' %} data-preview-item-title{% else %} data-preview="name"{% endif %}{% endif %}>{% if kind == 'item' %}{% item_title object.name object.description %}{% else %}{{ object.name|default_if_none:'' }}{% endif %}
 </h2>
 </div>{% if kind == 'action' %}
 {% action_metadata object.activation object.resource object.slot_level preview=preview %}{% endif %}
-<div class="prose card-description"{% if preview %} data-preview="description"{% endif %}>{{ object.description|default_if_none:''|linebreaksbr }}
+<div class="prose card-description{% if kind == 'item' %} item-description{% endif %}"{% if preview %} data-preview="description"{% if kind == 'item' %} data-item-description{% endif %}{% endif %}>{% if kind == 'item' %}{{ object.description|item_description|linebreaksbr }}{% else %}{{ object.description|default_if_none:''|linebreaksbr }}{% endif %}
 </div>
 <div class="tags"{% if preview %} data-preview-tags{% endif %}>{% for tag in object.tags %}<span>{{ tag }}</span>{% endfor %}
 </div>

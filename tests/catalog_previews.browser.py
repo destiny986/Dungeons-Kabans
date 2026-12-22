@@ -95,6 +95,25 @@ with sync_playwright() as p:
             assert preview.locator('h2').inner_text() == name[:-1]+'!'
             assert preview.locator('.card-description').inner_text() == description+'\nДополнение'
             assert preview.locator('.tags span').all_text_contents() == ['Один','Два']
+            if kind == 'item':
+                url = 'https://next.dnd.su/equipment/14380-musical-instrument'
+                item_url = 'https://next.dnd.su/equipment/234-holy-water'
+                source_line = f'[Источник на dnd.su]({item_url})'
+                page.locator('[name=description]').fill(f'**Вариант**\n[музыкального инструмента]({url})\n\n{source_line}')
+                assert preview.locator('h2 a').get_attribute('href') == item_url
+                assert preview.locator('.card-description').inner_text() == 'Вариант\nмузыкального инструмента'
+                link = preview.get_by_role('link', name='музыкального инструмента')
+                assert link.get_attribute('href') == url
+                assert link.get_attribute('target') == '_blank'
+                assert preview.locator('.card-description strong').text_content() == 'Вариант'
+                page.context.route(url, lambda request: request.fulfill(body='DnD.su'))
+                with page.context.expect_page(timeout=8000) as popup_info:
+                    link.click()
+                popup = popup_info.value
+                popup.wait_for_url(url)
+                assert popup.evaluate('window.opener === null')
+                popup.close()
+                page.locator('[name=description]').fill(description)
             for field, value in [('name',name), ('description',description), ('tags','Первый, Второй')]:
                 page.locator(f'[name={field}]').fill(value)
             if kind != 'event':
@@ -121,6 +140,28 @@ with sync_playwright() as p:
                 assert preview.locator('img').evaluate(styles) == real.locator('img').evaluate(styles)
             if kind == 'action':
                 assert preview.locator('.action-meta').inner_text() == real.locator('.action-meta').inner_text()
+            if kind == 'item':
+                obj.name = 'Святая вода'
+                obj.description = description + '\n\n' + source_line
+                card = render_to_string('game/card.html', {'kind':kind, 'object':obj, 'is_master':True})
+                page.locator('#dialog-content').evaluate('(el, html) => el.innerHTML = html', card)
+                item_title = real.get_by_role('link', name='Святая вода', exact=True)
+                assert item_title.get_attribute('href') == item_url
+                assert item_title.evaluate('el => getComputedStyle(el).textDecorationLine') == 'none'
+                typography = """el => {
+                    const s = getComputedStyle(el);
+                    return [s.fontFamily, s.fontSize, s.fontWeight, s.lineHeight, s.letterSpacing, s.color];
+                }"""
+                assert item_title.evaluate(typography) == real.locator('h2').evaluate(typography)
+                body = real.locator('.card-description')
+                assert body.evaluate('el => getComputedStyle(el).textAlign') == 'justify'
+                assert 'Источник на dnd.su' not in body.inner_text()
+                page.context.route(item_url, lambda request: request.fulfill(body='DnD.su'))
+                with page.context.expect_page(timeout=8000) as popup_info:
+                    item_title.click()
+                popup = popup_info.value
+                popup.wait_for_url(item_url)
+                popup.close()
             page.screenshot(path=str(ARTIFACTS / f'{kind}-card-{width}.png'), full_page=True)
             assert not errors, errors
             if kind == 'action':

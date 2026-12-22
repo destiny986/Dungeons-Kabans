@@ -208,6 +208,9 @@ dialog h2{padding-right:20px}
 .detail-icon{border:1px solid #ae9f81;padding:3px;object-fit:cover;flex-shrink:0}
 .card-description{margin-bottom:20px}
 .prose{white-space:normal;overflow-wrap:anywhere;line-height:1.8}
+.item-description{text-align:justify}
+.item-source-title,.item-source-title:hover{color:inherit;text-decoration:none}
+.card-description a,.import-card .prose a{text-decoration:underline;text-underline-offset:.16em}
 .action-meta{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 20px;font:10px/1.6 system-ui,sans-serif;color:#80704e}
 .action-meta>span{border:1px solid #cfc2a5;padding:4px 7px;background:#eee6d344}
 .card-tools{display:flex;align-items:center;gap:10px;margin:22px 0 16px;padding-top:18px;border-top:1px solid #d5c8ac}

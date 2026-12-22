@@ -156,6 +156,10 @@ class ItemForm(CatalogForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['icon'].required = self.instance is None
+        if self.model is Item:
+            self.fields['description'].help_text = (
+                'Выделение: **текст**. Ссылка: [текст](https://next.dnd.su/…).'
+            )
 
 
 class ActionForm(ItemForm):

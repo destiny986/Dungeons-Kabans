@@ -17,6 +17,14 @@ the shared Unicode normalization and independent uniqueness namespaces. Tags
 are comma-separated in the form and become a trimmed, nonempty, deduplicated
 list (case-sensitive tag identity).
 
+Item descriptions support `**strong emphasis**` and `[label](https://next.dnd.su/path)`.
+Cards, edit previews and import comparisons render those links in a new tab
+with `noopener noreferrer`. Only HTTPS links to dnd.su and its subdomains
+are rendered. Other text is escaped and line breaks are kept. ZIP stores the
+description as the original string.
+If the last line is a standalone `[Источник на dnd.su](https://next.dnd.su/path)`
+link, the item title links there and the line is omitted from the rendered body.
+
 Dynamic character fields and BoundField helpers match `ui-contracts.md`.
 `item_rows` additionally supplies `search_text`. `action_rows` includes display
 `activation` and `resource`, raw `activation_key` and `resource_key`,

@@ -154,12 +154,64 @@
     });
     qa('[data-show-resource]', root).forEach(block => { block.hidden = q('[name=resource]')?.value !== block.dataset.showResource; });
   }
+  const itemDescriptionValues = new WeakMap();
+  const itemDescriptionToken = /\[([^\[\]\r\n]+)\]\((https:\/\/(?:[a-z0-9-]+\.)*dnd\.su(?:[/?#][^\s<>"'()]*)?)\)|\*\*([^*\r\n]+)\*\*/gi;
+  function itemLink(url) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+  function updateItemTitle(heading, name, url) {
+    const current = heading.firstElementChild;
+    if (!url) {
+      if (current || heading.textContent !== name) heading.textContent = name;
+      return;
+    }
+    if (current?.getAttribute('href') === url) {
+      if (current.textContent !== name) current.textContent = name;
+      return;
+    }
+    const link = itemLink(url);
+    link.className = 'item-source-title';
+    link.textContent = name;
+    heading.replaceChildren(link);
+  }
+  function updateItemDescription(target, value) {
+    // A textarea change on blur may fire between the link's pointer down and click.
+    if (itemDescriptionValues.get(target) === value) return;
+    const parts = [];
+    let previous = 0;
+    for (const match of value.matchAll(itemDescriptionToken)) {
+      const [, label, url, bold] = match;
+      parts.push(value.slice(previous, match.index));
+      const node = url ? itemLink(url) : document.createElement('strong');
+      node.textContent = url ? label : bold;
+      parts.push(node);
+      previous = match.index + match[0].length;
+    }
+    parts.push(value.slice(previous));
+    target.replaceChildren(...parts);
+    itemDescriptionValues.set(target, value);
+  }
   function updatePreview(form) {
     const root = form.closest('.character-editor') || form.closest('.editor-layout');
     if (!root) return;
     qa('[data-preview]', root).forEach(target => {
       const field = form.elements.namedItem(target.dataset.preview);
-      if (field && field.value !== undefined) target.textContent = field.value;
+      if (field && field.value !== undefined) {
+        if ('itemDescription' in target.dataset) {
+          const value = field.value.trimEnd();
+          const lineStart = value.lastIndexOf('\n') + 1;
+          const lastLine = value.slice(lineStart).trim();
+          const [source] = lastLine.matchAll(itemDescriptionToken);
+          const url = source?.[0] === lastLine && source[1] === 'Источник на dnd.su' ? source[2] : null;
+          const heading = q('[data-preview-item-title]', root);
+          updateItemTitle(heading, form.elements.namedItem('name')?.value || '', url);
+          updateItemDescription(target, url ? value.slice(0, lineStart).trimEnd() : field.value);
+        } else target.textContent = field.value;
+      }
     });
     qa('[data-preview-select]', root).forEach(target => {
       const field = form.elements.namedItem(target.dataset.previewSelect);
