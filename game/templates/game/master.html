@@ -22,7 +22,7 @@
 <header class="panel-heading">
 <h2>Игроки
 </h2>
-<div class="players-heading-tools"><form method="post" action="{% url 'game:rest' %}" hx-post="{% url 'game:rest' %}" hx-target="#dialog-content" data-dialog data-confirm="Восстановить здоровье и все ресурсы активных персонажей?">{% csrf_token %}{% include 'game/_request_id.html' %}
+<div class="players-heading-tools"><form method="post" action="{% url 'game:rest' %}" hx-post="{% url 'game:rest' %}" hx-target="#dialog-content" data-dialog data-confirm="Восстановить здоровье активных персонажей?">{% csrf_token %}{% include 'game/_request_id.html' %}
 <button class="button secondary small" type="submit">☾ Отдых
 </button>
 </form>

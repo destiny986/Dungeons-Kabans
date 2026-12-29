@@ -72,14 +72,6 @@
 </label>{{ row.maximum }}{{ row.maximum.errors }}
 </td>{% endfor %}
 </tr>
-<tr>
-<th>Сейчас
-</th>{% for row in form.slot_rows %}
-<td>
-<label class="sr-only" for="{{ row.current.id_for_label }}">Текущие ячейки {{ row.label }}
-</label>{{ row.current }}{{ row.current.errors }}
-</td>{% endfor %}
-</tr>
 </tbody>
 </table>
 </div>
@@ -88,11 +80,11 @@
 </div>
 <div class="toggle-field">{% include 'game/_field.html' with field=form.can_rage label='Способен к ярости' %}
 </div>
-<div class="form-grid" data-capability="can_rage">{% include 'game/_field.html' with field=form.rage_current label='Ярость · сейчас' %}{% include 'game/_field.html' with field=form.rage_maximum label='Ярость · максимум' %}
+<div class="form-grid" data-capability="can_rage">{% include 'game/_field.html' with field=form.rage_maximum label='Ярость · максимум' %}
 </div>
 <div class="toggle-field">{% include 'game/_field.html' with field=form.can_wildshape label='Способен к перевоплощению друида' %}
 </div>
-<div class="form-grid" data-capability="can_wildshape">{% include 'game/_field.html' with field=form.wildshape_current label='Дикий облик · сейчас' %}{% include 'game/_field.html' with field=form.wildshape_maximum label='Дикий облик · максимум' %}
+<div class="form-grid" data-capability="can_wildshape">{% include 'game/_field.html' with field=form.wildshape_maximum label='Дикий облик · максимум' %}
 </div>
 </section>
 <section class="paper form-section">

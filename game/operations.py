@@ -1,4 +1,4 @@
-"""Short atomic mutations, durable browser-scoped idempotency and explicit slot consent."""
+"""Short atomic mutations, durable browser-scoped idempotency."""
 import hashlib
 import json
 import re
@@ -6,7 +6,6 @@ import uuid
 from copy import deepcopy
 from functools import wraps
 
-from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.validators import MaxValueValidator
 from django.db import transaction
@@ -18,8 +17,6 @@ from . import undo as undo_history
 from .validators import normalize_name
 from .models import (Action, Character, CharacterAction, CharacterGrant, CharacterResource,
                      ChatMessage, Event, InventoryEntry, Item, Operation, UndoEntry)
-
-PROPOSAL_SALT = 'game.action-slot-consent.v1'
 
 
 class DomainError(Exception):
@@ -125,7 +122,7 @@ def copy_character(request, character_id, request_id):
         **{field: deepcopy(getattr(source, field)) for field in sheet_fields})
     CharacterResource.objects.bulk_create([
         CharacterResource(character=clone, kind=row.kind, level=row.level,
-                          current=row.current, maximum=row.maximum)
+                          maximum=row.maximum)
         for row in source.resources.all()])
     InventoryEntry.objects.bulk_create([
         InventoryEntry(character=clone, item_id=row.item_id, quantity=row.quantity)
@@ -141,91 +138,6 @@ def _bump(character):
         raise DomainError('Достигнут предел версии персонажа.')
     Character.objects.filter(pk=character.pk).update(revision=F('revision') + 1)
     character.refresh_from_db()
-
-
-def _offer(grant, action, key):
-    resource = CharacterResource.objects.filter(character_id=grant.character_id,
-        kind='spell_slot', level__gt=action.slot_level, level__lte=7, current__gte=1).order_by('level').first()
-    if resource is None:
-        raise DomainError('Нет доступного ресурса для действия.')
-    payload = {'grant': str(grant.pk), 'character': str(grant.character_id),
-               'character_revision': grant.character.revision, 'action': str(action.pk),
-               'action_revision': action.revision, 'required': action.slot_level,
-               'offered': resource.level, 'request': str(key)}
-    return {'status': 'offer', 'message': 'Использовать ячейку более высокого уровня?',
-            'offered_level': resource.level, 'required_level': action.slot_level,
-            'proposal': signing.dumps(payload, salt=PROPOSAL_SALT, compress=True)}
-
-
-@_service
-def apply_action(request, character_id, action_id, request_id, confirmed_level=None, proposal=None):
-    grant = _player(request, character_id)
-    action_id = _uuid(action_id)
-    scope = 'player:' + str(grant.pk)
-    key, fingerprint, replay = _begin(scope, request_id,
-        {'kind': 'apply_action', 'character': str(grant.character_id), 'action': str(action_id)})
-    if replay is not None:
-        return replay
-    action = Action.objects.filter(pk=action_id, character_grants__character_id=grant.character_id).first()
-    if action is None:
-        raise DomainError('Действие недоступно персонажу.')
-    resource = None
-    confirming = confirmed_level is not None or proposal is not None
-    if action.resource != 'none':
-        flag = {'spell_slot': 'can_cast', 'rage': 'can_rage', 'wildshape': 'can_wildshape'}.get(action.resource)
-        if not flag or not getattr(grant.character, flag):
-            raise DomainError('Эта способность отключена.')
-        level = action.slot_level if action.resource == 'spell_slot' else 0
-        if action.resource == 'spell_slot' and confirming:
-            confirmed_level = _integer(confirmed_level, 1, 7)
-            try:
-                if not isinstance(proposal, str) or len(proposal) > 4096:
-                    raise signing.BadSignature()
-                payload = signing.loads(proposal, salt=PROPOSAL_SALT, max_age=600)
-            except (signing.BadSignature, ValueError, TypeError):
-                raise DomainError('Подтверждение недействительно или истекло.') from None
-            expected = {'grant': str(grant.pk), 'character': str(grant.character_id),
-                'character_revision': grant.character.revision, 'action': str(action.pk),
-                'action_revision': action.revision, 'required': action.slot_level, 'request': str(key)}
-            if not isinstance(payload, dict) or any(payload.get(k) != v for k, v in expected.items()):
-                raise DomainError('Данные изменились. Повторите действие.', 'stale')
-            if payload.get('offered') != confirmed_level or confirmed_level <= action.slot_level:
-                raise DomainError('Подтвердите предложенный уровень ячейки.')
-            if CharacterResource.objects.filter(character_id=grant.character_id, kind='spell_slot',
-                                                level=action.slot_level, current__gte=1).exists():
-                raise DomainError('Доступна исходная ячейка. Повторите действие.', 'stale')
-            level = confirmed_level
-        elif confirming:
-            raise DomainError('Подтверждение не требуется для этого действия.')
-        resource = CharacterResource.objects.filter(character_id=grant.character_id,
-            kind=action.resource, level=level, current__gte=1).first()
-        if resource is None:
-            if action.resource == 'spell_slot':
-                return _offer(grant, action, key)
-            raise DomainError('Нет доступного ресурса для действия.')
-    elif confirming:
-        raise DomainError('Подтверждение не требуется для этого действия.')
-    metadata = {}
-    resource_before = resource.current if resource else None
-    if resource:
-        changed = CharacterResource.objects.filter(pk=resource.pk, current__gte=1).update(current=F('current') - 1)
-        if not changed:
-            raise DomainError('Ресурс уже израсходован. Повторите действие.', 'stale')
-        metadata = {'used_level': resource.level, 'slot_level': resource.level, 'resource': resource.kind}
-    _bump(grant.character)
-    message = create_message(recipients=[grant.character_id], kind='action_use',
-        sender_character_id=grant.character_id, action=action, from_master=False,
-        text='Применено действие.', metadata=metadata)
-    effect = undo_history.change(grant.character, 'resource' if resource else 'log',
-        **({'object': str(action.pk), 'resource_id': resource.pk, 'resource': resource.kind, 'level': resource.level,
-            'maximum': resource.maximum, 'before': resource_before, 'after': resource_before - 1} if resource else {}))
-    expense = ('; вернуть ячейку заклинаний ' + str(resource.level) + ' уровня'
-               if resource and resource.kind == 'spell_slot' else
-               '; вернуть ячейку ярости' if resource and resource.kind == 'rage' else
-               '; вернуть ячейку дикого облика' if resource else '; без расхода ресурса')
-    return _complete(scope, key, fingerprint, message_id=message.pk, **metadata, undo={
-        'kind': 'action_use', 'description': f'Применение «{action.name}»: {grant.character.name}{expense}.',
-        'effects': [effect], 'message_ids': [message.pk]})
 
 
 @_service
@@ -396,24 +308,14 @@ def rest_characters(request, request_id):
         return replay
     changed_count = 0
     for character in Character.objects.filter(is_active=True):
-        changes = {}
-        if character.health_current != character.health_max:
-            changes['health'] = {'old': character.health_current, 'new': character.health_max}
-            Character.objects.filter(pk=character.pk).update(health_current=character.health_max)
-        resource_changes = []
-        flags = {'spell_slot': character.can_cast, 'rage': character.can_rage, 'wildshape': character.can_wildshape}
-        for resource in character.resources.all():
-            if flags.get(resource.kind) and resource.current != resource.maximum:
-                resource_changes.append({'kind': resource.kind, 'level': resource.level,
-                                         'old': resource.current, 'new': resource.maximum})
-                CharacterResource.objects.filter(pk=resource.pk).update(current=F('maximum'))
-        if resource_changes:
-            changes['resources'] = resource_changes
-        if changes:
-            _bump(character)
-            changed_count += 1
-            create_message(recipients=[character.pk], kind='rest', from_master=True,
-                           text='Завершён отдых.', metadata=changes)
+        if character.health_current == character.health_max:
+            continue
+        health = {'old': character.health_current, 'new': character.health_max}
+        Character.objects.filter(pk=character.pk).update(health_current=character.health_max)
+        _bump(character)
+        changed_count += 1
+        create_message(recipients=[character.pk], kind='rest', from_master=True,
+                       text='Завершён отдых.', metadata={'health': health})
     return _complete(scope, key, fingerprint, changed_count=changed_count)
 
 

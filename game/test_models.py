@@ -34,9 +34,9 @@ def test_unicode_name_uniqueness_and_catalog_search():
         character("Straße")
 
 
-@pytest.mark.parametrize("kind,level,current,maximum", [("rage", 1, 0, 1), ("spell_slot", 0, 0, 1), ("spell_slot", 8, 0, 1), ("wildshape", 0, 2, 1), ("bogus", 0, 0, 1), ("rage", 0, -1, 1)])
-def test_resource_model_and_database_reject_invalid_states(kind, level, current, maximum):
-    row = models.CharacterResource(character=character(), kind=kind, level=level, current=current, maximum=maximum)
+@pytest.mark.parametrize("kind,level,maximum", [("rage", 1, 1), ("spell_slot", 0, 1), ("spell_slot", 8, 1), ("bogus", 0, 1), ("wildshape", 0, -1)])
+def test_resource_model_and_database_reject_invalid_states(kind, level, maximum):
+    row = models.CharacterResource(character=character(), kind=kind, level=level, maximum=maximum)
     with pytest.raises(ValidationError):
         row.full_clean()
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -45,9 +45,9 @@ def test_resource_model_and_database_reject_invalid_states(kind, level, current,
 
 def test_resource_unique_and_valid_spell_slot():
     hero = character()
-    models.CharacterResource.objects.create(character=hero, kind="spell_slot", level=7, current=1, maximum=2)
+    models.CharacterResource.objects.create(character=hero, kind="spell_slot", level=7, maximum=2)
     with pytest.raises(IntegrityError), transaction.atomic():
-        models.CharacterResource.objects.create(character=hero, kind="spell_slot", level=7, current=0, maximum=2)
+        models.CharacterResource.objects.create(character=hero, kind="spell_slot", level=7, maximum=2)
 
 
 def test_action_slot_validation_and_catalog_required_fields():

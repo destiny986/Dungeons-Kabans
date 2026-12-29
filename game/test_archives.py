@@ -20,10 +20,10 @@ from game import media
 from game.validators import default_abilities, default_skills, default_weapons
 
 
-def archive(events=None, extra=None):
+def archive(events=None, extra=None, *, version=2):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w') as out:
-        out.writestr('manifest.json', json.dumps({'schema_version': 1}))
+        out.writestr('manifest.json', json.dumps({'schema_version': version}))
         for kind in ('events', 'items', 'actions', 'characters'):
             out.writestr(kind + '.json', json.dumps(events or [] if kind == 'events' else []))
         for name, data in (extra or {}).items():
@@ -137,14 +137,15 @@ class ArchiveTests(TransactionTestCase):
             abilities={k:-3 for k in default_abilities()},saves=default_abilities(),skills={k:-2 for k in default_skills()},
             weapons=[{'name':'Sword','attack':'+3','damage':'1d6'}]+default_weapons()[1:],
             health_current=15,health_max=10,can_cast=True,spellcasting_ability='int',can_rage=True,can_wildshape=True)
-        for level in range(1,8): CharacterResource.objects.create(character=char,kind='spell_slot',level=level,current=level,maximum=level)
-        for kind in ('rage','wildshape'): CharacterResource.objects.create(character=char,kind=kind,current=2,maximum=3)
+        for level in range(1,8): CharacterResource.objects.create(character=char,kind='spell_slot',level=level,maximum=level)
+        for kind in ('rage','wildshape'): CharacterResource.objects.create(character=char,kind=kind,maximum=3)
         InventoryEntry.objects.create(character=char,item=item,quantity=4)
         CharacterAction.objects.create(character=char,action=action)
         return char,item,action
 
     def test_complete_png_roundtrip_excludes_auth_and_chat(self):
         char,item,action=self.domain()
+        maxima = {(r.kind, r.level): r.maximum for r in char.resources.all()}
         invitation=CharacterInvitation.objects.create(character=char,token_digest='a'*64)
         CharacterGrant.objects.create(character=char,invitation=invitation,session_key='b'*32)
         ChatMessage.objects.create(kind='text',text='Secret')
@@ -152,11 +153,15 @@ class ArchiveTests(TransactionTestCase):
         with zipfile.ZipFile(io.BytesIO(content)) as source:
             self.assertEqual(len(source.namelist()),7)
             self.assertNotIn(b'Secret',source.read('characters.json'))
+            self.assertEqual(json.loads(source.read('manifest.json')), {'schema_version': 2})
+            resources = json.loads(source.read('characters.json'))[0]['resources']
+            self.assertTrue(all(set(row) == {'kind', 'level', 'maximum'} for row in resources))
+            self.assertEqual({(r['kind'], r['level']): r['maximum'] for r in resources}, maxima)
         Character.objects.all().delete();Item.objects.all().delete();Action.objects.all().delete()
         job=create_import(io.BytesIO(content),'a'*32)
         commit_import(job.id,'a'*32,{})
         char=Character.objects.get()
-        self.assertEqual(char.resources.count(),9)
+        self.assertEqual({(r.kind, r.level): r.maximum for r in char.resources.all()}, maxima)
         self.assertEqual(char.inventory.get().quantity,4)
         self.assertEqual(char.action_grants.count(),1)
         self.assertEqual(char.abilities['str'],-3)
@@ -165,6 +170,20 @@ class ArchiveTests(TransactionTestCase):
         self.assertEqual(char.health_current,15)
         self.assertFalse(char.is_active)
         self.assertTrue(media.asset_path(char.portrait).exists())
+
+    def test_old_archive_and_pending_preview_are_rejected(self):
+        session = 'a' * 32
+        with self.assertRaisesMessage(ValidationError, 'Неподдерживаемая версия ZIP-архива.'):
+            create_import(archive(version=1), session)
+        job = create_import(archive(), session)
+        del job.payload['schema_version']
+        job.save(update_fields=['payload'])
+        for operation in (lambda: get_preview(job, session), lambda: commit_import(job.pk, session, {})):
+            with self.assertRaisesMessage(ValidationError, 'Этот предпросмотр относится к прежнему формату'):
+                operation()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'failed')
+        self.assertFalse((Path(self.tmp.name) / 'imports' / str(job.pk)).exists())
 
     def test_identical_opaque_ids_and_image_filenames_collapse(self):
         self.domain()

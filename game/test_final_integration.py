@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 
-from game.models import Action, Character, CharacterAction, CharacterResource, Event, InventoryEntry, Item, MediaAsset
+from game.models import Action, Character, CharacterAction, ChatMessage, Event, InventoryEntry, Item, MediaAsset, Operation
 from game.test_ui_review import Controls, ui_master
 from game.test_web import joined
 from game.test_archives import archive
@@ -80,22 +80,33 @@ def test_readonly_preview_is_master_only_and_regular_cards_keep_controls(ui_mast
         assert player.get(url, {'preview':'1', 'character':hero.pk}).status_code == 302
 
 
-def test_higher_slot_offer_names_escaped_action_and_retains_consent(ui_master):
+@pytest.mark.parametrize('resource', ['spell_slot', 'rage', 'wildshape', 'none'])
+def test_player_action_cards_are_readonly_and_old_posts_do_not_apply(resource):
     _, action = catalog()
+    action.resource = resource
+    action.slot_level = 2 if resource == 'spell_slot' else None
+    action.save()
     hero = Character.objects.create(name='Caster', character_class='Mage', can_cast=True)
     player = joined(hero)
     CharacterAction.objects.create(character=hero, action=action)
-    stock = CharacterResource.objects.create(character=hero, kind='spell_slot', level=4, current=1, maximum=1)
-    key = uuid.uuid4()
-    response = player.post(reverse('game:apply_action', args=[hero.pk, action.pk]), {'request_id':key}, HTTP_HX_REQUEST='true')
-    assert response.status_code == 409
+    response = player.get(reverse('game:card', args=['action', action.pk]), {'character': hero.pk})
+    assert response.status_code == 200
     html = response.content.decode()
     assert '&lt;Fire &amp; Ice&gt;' in html and action.name not in html
-    fields = {attrs['name']:attrs.get('value') for tag, attrs in Controls(html).elements if tag == 'input' and 'name' in attrs}
-    assert fields['proposal'] == response.context['result']['proposal']
-    assert fields['request_id'] == str(key) and fields['confirmed_level'] == '4'
-    assert '<strong>2</strong>' in html and '<strong>4</strong>' in html
-    stock.refresh_from_db(); assert stock.current == 1
+    assert not any(tag == 'form' for tag, _ in Controls(html).elements)
+    if resource != 'none':
+        assert action.get_resource_display() in html
+    if resource == 'spell_slot':
+        assert '2 уровень' in html
+    old_path = f'/player/{hero.pk}/action/{action.pk}/'
+    revision = hero.revision
+    for fields in ({}, {'confirmed_level': 4, 'proposal': 'old-token'}):
+        response = player.post(old_path, {'request_id': uuid.uuid4(), **fields}, HTTP_HX_REQUEST='true')
+        assert response.status_code == 404
+    hero.refresh_from_db()
+    assert hero.revision == revision
+    assert not ChatMessage.objects.filter(kind='action_use').exists()
+    assert not Operation.objects.exists()
 
 
 def upload_review(master, content):

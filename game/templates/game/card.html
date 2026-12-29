@@ -9,11 +9,7 @@
 </button>
 </form>
 </div>
-{% elif character %}{% if kind == 'action' %}
-<form action="{% url 'game:apply_action' character.pk object.pk %}" method="post" hx-post="{% url 'game:apply_action' character.pk object.pk %}" hx-target="#dialog-content">{% csrf_token %}{% include 'game/_request_id.html' %}
-<button class="button wide">Применить
-</button>
-</form>{% elif kind == 'item' %}
+{% elif character and kind == 'item' %}
 <form method="post" action="{% url 'game:remove_item' character.pk object.pk %}" hx-post="{% url 'game:remove_item' character.pk object.pk %}" hx-target="#dialog-content" data-confirm="Удалить выбранное количество предмета «{{ object.name }}» из рюкзака?">
 <label class="field" for="remove-quantity">Количество для удаления
 <input type="number" name="quantity" id="remove-quantity" min="1" max="{{ quantity|default:1 }}" value="1" required>
@@ -28,5 +24,5 @@
 <button type="button" class="text-button" data-close>Отмена
 </button>
 </div>
-</form>{% endif %}{% endif %}
+</form>{% endif %}
 </article>

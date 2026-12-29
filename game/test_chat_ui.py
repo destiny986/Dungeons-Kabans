@@ -131,7 +131,7 @@ def test_clear_chat_confirmation_security_and_idempotency(master):
     event = Event.objects.create(name='Событие', color='red')
     InventoryEntry.objects.create(character=hero, item=item, quantity=3)
     CharacterAction.objects.create(character=hero, action=action)
-    resource = CharacterResource.objects.create(character=hero, kind='spell_slot', level=1, current=2, maximum=3)
+    resource = CharacterResource.objects.create(character=hero, kind='spell_slot', level=1, maximum=3)
     grant_url = reverse('game:catalog_send', args=['item', item.pk])
     grant_key = uuid.uuid4()
     assert master.post(grant_url, {'recipients': hero.pk, 'request_id': grant_key}).status_code == 302
@@ -158,7 +158,7 @@ def test_clear_chat_confirmation_security_and_idempotency(master):
     assert InventoryEntry.objects.get().quantity == 4
     assert CharacterAction.objects.get().action_id == action.pk
     resource.refresh_from_db(); hero.refresh_from_db()
-    assert resource.current == 2 and hero.health_current == 7
+    assert resource.maximum == 3 and hero.health_current == 7
     assert Event.objects.filter(pk=event.pk).exists()
     assert Operation.objects.count() == 2
     assert master.post(grant_url, {'recipients': hero.pk, 'request_id': grant_key}).status_code == 302

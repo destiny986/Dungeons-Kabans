@@ -90,15 +90,15 @@ class FormTests(TransactionTestCase):
     def test_capability_validation_and_preserves_disabled_resources(self):
         char = forms.CharacterForm(character_data()).save()
         resource = char.resources.get(kind='rage')
-        resource.current, resource.maximum = 2, 3
+        resource.maximum = 3
         resource.save()
-        data = character_data(revision=char.revision, rage_current=0, rage_maximum=0)
+        data = character_data(revision=char.revision, rage_maximum=0)
         saved = forms.CharacterForm(data, instance=char).save()
-        self.assertEqual(saved.resources.get(kind='rage').current, 2)
+        self.assertEqual(saved.resources.get(kind='rage').maximum, 3)
         invalid = forms.CharacterForm(character_data(name='Маг', can_cast='on'))
         self.assertFalse(invalid.is_valid())
         self.assertIn('spellcasting_ability', invalid.errors)
-        self.assertIn('slot_1_current', invalid.errors)
+        self.assertIn('slot_1_maximum', invalid.errors)
 
     def test_inventory_actions_replacement_and_health_log(self):
         item = forms.get_catalog_form('item', {'name':'Меч','description':'x'}, {'icon':png()}).save()
@@ -132,9 +132,9 @@ class FormTests(TransactionTestCase):
 
     def test_disabled_resource_input_is_ignored_even_if_malformed(self):
         char = forms.CharacterForm(character_data()).save()
-        form = forms.CharacterForm(character_data(revision=char.revision, rage_current='oops', rage_maximum=-4), instance=char)
+        form = forms.CharacterForm(character_data(revision=char.revision, rage_maximum=-4), instance=char)
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.save().resources.get(kind='rage').current, 0)
+        self.assertEqual(form.save().resources.get(kind='rage').maximum, 0)
 
     def test_database_failure_compensates_new_file(self):
         form = forms.CharacterForm(character_data(), {'portrait':png()})
@@ -168,16 +168,16 @@ class FormTests(TransactionTestCase):
         item = forms.get_catalog_form('item', {'name':'Меч','description':'x'}, {'icon':png()}).save()
         huge = str(10 ** 30)
         fields = ['health_current', 'health_max', 'speed', 'armor_class', 'proficiency_bonus',
-                  'spell_save_dc', 'spell_attack_bonus', 'rage_current', 'rage_maximum',
-                  'wildshape_current', 'wildshape_maximum', f'item_{item.pk}']
-        fields += [f'slot_{level}_{suffix}' for level in range(1,8) for suffix in ('current','maximum')]
+                  'spell_save_dc', 'spell_attack_bonus', 'rage_maximum',
+                  'wildshape_maximum', f'item_{item.pk}']
+        fields += [f'slot_{level}_maximum' for level in range(1,8)]
         for field in fields:
             with self.subTest(field=field):
                 data = character_data(can_cast='on',can_rage='on',can_wildshape='on',
                                       spellcasting_ability='int',spell_save_dc=0,spell_attack_bonus=0,
-                                      rage_current=0,rage_maximum=0,wildshape_current=0,wildshape_maximum=0)
+                                      rage_maximum=0,wildshape_maximum=0)
                 for level in range(1,8):
-                    data.update({f'slot_{level}_current':0,f'slot_{level}_maximum':0})
+                    data[f'slot_{level}_maximum'] = 0
                 data[field] = huge
                 form = forms.CharacterForm(data)
                 self.assertFalse(form.is_valid())

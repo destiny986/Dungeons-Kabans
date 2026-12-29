@@ -24,7 +24,7 @@ call_command('migrate', verbosity=0)
 master = browser(master=True)
 session_key = master.session.session_key
 hero = Character.objects.create(name='Кабас')
-CharacterResource.objects.create(character=hero, kind='rage', current=1, maximum=2)
+CharacterResource.objects.create(character=hero, kind='rage', maximum=2)
 
 def race(keys):
     barrier = threading.Barrier(2, timeout=10)

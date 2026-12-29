@@ -4,10 +4,12 @@ import uuid
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.validators import MaxValueValidator
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 
 from game import operations as op
 from game import models
-from game.models import (Action, Character, CharacterAction, CharacterResource,
+from game.models import (Action, Character, CharacterAction,
                          ChatMessage, Event, InventoryEntry, Item, MediaAsset, Operation)
 from game.test_operations import browser
 
@@ -47,6 +49,59 @@ def grant(world, kind='item', ids=None, key=None, quantities=None):
                               quantities=quantities)
     assert result['status'] == 'ok', result
     return result
+
+
+@pytest.mark.django_db(transaction=True)
+def test_offline_resource_migration_preserves_history_and_undo_revision_boundaries():
+    old_target = [('game', '0004_widen_action_names')]
+    new_target = [('game', '0005_offline_resource_tracking')]
+    executor = MigrationExecutor(connection)
+    executor.migrate(old_target)
+    try:
+        apps = executor.loader.project_state(old_target).apps
+        hero = apps.get_model('game', 'Character').objects.create(
+            name='Кабас', normalized_name='кабас', character_class='Маг',
+            is_active=True, revision=4, can_cast=True)
+        other = apps.get_model('game', 'Character').objects.create(
+            name='Другой', normalized_name='другой', character_class='Воин', is_active=True, revision=4)
+        resource = apps.get_model('game', 'CharacterResource').objects.create(
+            character=hero, kind='spell_slot', level=2, current=1, maximum=3)
+        icon = apps.get_model('game', 'MediaAsset').objects.create(
+            digest='e' * 64, path='e.png', width=1, height=1)
+        item = apps.get_model('game', 'Item').objects.create(
+            name='Зелье', description='Лечение', icon=icon)
+        apps.get_model('game', 'InventoryEntry').objects.create(character=hero, item=item, quantity=1)
+        message = apps.get_model('game', 'ChatMessage').objects.create(
+            kind='action_use', metadata={'resource': 'spell_slot', 'slot_level': 2})
+
+        def entry(character, kind, prior_revision, **values):
+            operation = apps.get_model('game', 'Operation').objects.create(
+                scope='old', key=uuid.uuid4(), fingerprint='old', result={'status': 'ok'})
+            effect = {'kind': kind, 'character': str(character.pk), 'generation': 1,
+                      'before_revision': prior_revision, 'after_revision': prior_revision + 1, **values}
+            return apps.get_model('game', 'UndoEntry').objects.create(
+                operation=operation,
+                kind='item_grant' if kind == 'inventory' else 'action_use',
+                payload={'effects': [effect], 'message_ids': [] if kind == 'inventory' else [message.pk]})
+
+        other_grant = entry(other, 'inventory', 1, object=str(item.pk), before=0, after=1)
+        hero_grant = entry(hero, 'inventory', 1, object=str(item.pk), before=0, after=1)
+        entry(hero, 'resource', 2, resource_id=resource.pk)
+        entry(other, 'log', 3)  # Revision 2 → 3 was an unrelated edit.
+        entry(hero, 'log', 3)
+    finally:
+        MigrationExecutor(connection).migrate(new_target)
+
+    assert models.CharacterResource.objects.get(pk=resource.pk).maximum == 3
+    assert ChatMessage.objects.get(pk=message.pk).metadata['slot_level'] == 2
+    assert Operation.objects.count() == 5
+    assert list(history().values_list('pk', flat=True)) == [hero_grant.pk, other_grant.pk]
+    assert history().get(pk=other_grant.pk).payload['effects'][0]['after_revision'] == 2
+    master = browser(master=True)
+    assert undo(master)['status'] == 'ok'
+    assert not InventoryEntry.objects.filter(character_id=hero.pk).exists()
+    assert ChatMessage.objects.filter(pk=message.pk).exists()
+    assert undo(master)['status'] == 'stale'
 
 
 def test_grant_undo_and_both_request_replays_are_durable(world):
@@ -130,50 +185,6 @@ def test_item_removal_restores_deleted_row_and_can_undo_earlier_grant(world):
     assert not InventoryEntry.objects.exists()
 
 
-@pytest.mark.parametrize('resource', ['none', 'spell_slot', 'rage', 'wildshape'])
-def test_action_use_refunds_recorded_resource_after_catalog_edit(world, resource):
-    hero, player, master, _, action, _ = world
-    hero.can_rage = hero.can_wildshape = True
-    hero.save()
-    action.resource = resource
-    action.slot_level = 2 if resource == 'spell_slot' else None
-    action.save()
-    CharacterAction.objects.create(character=hero, action=action)
-    stock = None
-    if resource != 'none':
-        stock = CharacterResource.objects.create(character=hero, kind=resource,
-            level=2 if resource == 'spell_slot' else 0, current=1, maximum=2)
-    key = uuid.uuid4()
-    used = op.apply_action(player, hero.pk, action.pk, key)
-    assert used['status'] == 'ok'
-    action.resource, action.slot_level = 'none', None
-    action.save()
-    assert history().count() == 1
-    assert undo(master)['status'] == 'ok'
-    if stock:
-        stock.refresh_from_db()
-        assert stock.current == 1
-    assert CharacterAction.objects.filter(character=hero, action=action).exists()
-    assert not ChatMessage.objects.exists()
-    assert op.apply_action(player, hero.pk, action.pk, key) == used
-    assert history().count() == 0
-
-
-def test_higher_slot_offer_is_not_recorded_and_refunds_actual_level(world):
-    hero, player, master, _, action, _ = world
-    CharacterAction.objects.create(character=hero, action=action)
-    low = CharacterResource.objects.create(character=hero, kind='spell_slot', level=2, current=0, maximum=1)
-    high = CharacterResource.objects.create(character=hero, kind='spell_slot', level=4, current=1, maximum=1)
-    key = uuid.uuid4()
-    offer = op.apply_action(player, hero.pk, action.pk, key)
-    assert offer['status'] == 'offer' and history().count() == 0
-    assert op.apply_action(player, hero.pk, action.pk, key,
-        confirmed_level=4, proposal=offer['proposal'])['status'] == 'ok'
-    assert undo(master)['status'] == 'ok'
-    low.refresh_from_db(); high.refresh_from_db()
-    assert (low.current, high.current) == (0, 1)
-
-
 def test_events_remove_receipts_and_survive_chat_clear(world):
     _, _, master, _, _, event = world
     grant(world, kind='event')
@@ -236,15 +247,6 @@ def test_undo_new_step_does_not_bridge_intermediate_health_change(world):
     assert InventoryEntry.objects.get().quantity == 1
 
 
-def test_resource_deleted_or_altered_blocks_refund(world):
-    hero, player, master, _, action, _ = world
-    CharacterAction.objects.create(character=hero, action=action)
-    stock = CharacterResource.objects.create(character=hero, kind='spell_slot', level=2, current=1, maximum=1)
-    op.apply_action(player, hero.pk, action.pk, uuid.uuid4())
-    stock.delete()
-    assert undo(master)['status'] == 'stale' and ChatMessage.objects.count() == 1
-
-
 def test_removal_refund_overflow_does_not_write(world):
     hero, player, master, item, _, _ = world
     maximum = min(v.limit_value for v in InventoryEntry._meta.get_field('quantity').validators if isinstance(v, MaxValueValidator))
@@ -269,17 +271,6 @@ def test_exact_top_required_and_preview_is_read_only(world):
         undo(player)
     assert op.undo_last(master, 'bad', uuid.uuid4())['status'] == 'error'
     assert op.undo_last(master, history().first().pk, 'bad')['status'] == 'error'
-
-
-def test_deleted_action_with_expense_blocks_refund(world):
-    hero, player, master, _, action, _ = world
-    CharacterAction.objects.create(character=hero, action=action)
-    stock = CharacterResource.objects.create(character=hero, kind='spell_slot', level=2, current=1, maximum=1)
-    op.apply_action(player, hero.pk, action.pk, uuid.uuid4())
-    action.delete()
-    assert undo(master)['status'] == 'stale'
-    stock.refresh_from_db()
-    assert stock.current == 0 and history().count() == 1
 
 
 def test_failed_grant_creates_no_history(world):

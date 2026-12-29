@@ -25,7 +25,7 @@ from game import media
 from game.models import (Event, Item, Action, Character, CharacterResource,
                          InventoryEntry, CharacterAction, ImportJob, MediaAsset, UndoEntry)
 from game.validators import normalize_name
-from .schema import SCHEMAS, CHARACTER
+from .schema import SCHEMAS, CHARACTER, SCHEMA_VERSION
 
 MODELS = {'events':Event,'items':Item,'actions':Action,'characters':Character}
 MAX_UPLOAD = 50 * 1024**2
@@ -148,10 +148,10 @@ def _snapshot():
                         try: assets[row[field]] = media.asset_path(asset).read_bytes()
                         except OSError as exc: raise ValidationError('Отсутствует файл изображения: ' + asset.digest) from exc
             if kind == 'characters':
-                resources={(r['kind'],r['level']):r for r in obj.resources.values('kind','level','current','maximum')}
+                resources={(r['kind'],r['level']):r for r in obj.resources.values('kind','level','maximum')}
                 # Legacy/raw-created characters may predate the nine-row form invariant.
                 # Export fills only absent rows with zeroes, without mutating live data.
-                row['resources'] = [resources.get((kind,level),dict(kind=kind,level=level,current=0,maximum=0))
+                row['resources'] = [resources.get((kind,level),dict(kind=kind,level=level,maximum=0))
                                     for kind,level in RESOURCE_KEYS]
                 row['inventory'] = [{'item':str(e.item_id),'quantity':e.quantity} for e in obj.inventory.order_by('item__normalized_name')]
                 row['actions'] = [str(v) for v in obj.action_grants.order_by('action__normalized_name').values_list('action_id',flat=True)]
@@ -184,7 +184,7 @@ def export_archive():
         data, assets = _snapshot()
         stream = io.BytesIO()
         with zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED) as out:
-            out.writestr('manifest.json',_json({'schema_version':1}))
+            out.writestr('manifest.json',_json({'schema_version':SCHEMA_VERSION}))
             for kind, rows in data.items(): out.writestr(kind+'.json',_json(rows))
             for name, content in assets.items(): out.writestr(name,content)
         return stream.getvalue()
@@ -252,8 +252,9 @@ def _load(upload, directory):
                         if total>MAX_EXPANDED: raise ValueError('Объём архива')
                         parts.append(chunk)
                 files[name] = b''.join(parts)
-        if json.loads(files['manifest.json']) != {'schema_version':1}: raise ValueError('Версия архива')
-        if type(json.loads(files['manifest.json']).get('schema_version')) is not int: raise ValueError('Версия архива')
+        manifest = json.loads(files['manifest.json'])
+        if manifest != {'schema_version': SCHEMA_VERSION} or type(manifest['schema_version']) is not int:
+            raise ValidationError('Неподдерживаемая версия ZIP-архива.')
         for name,content in files.items():
             if name.lower().endswith('.png'):
                 media.prepare_png(io.BytesIO(content),size=256)
@@ -271,7 +272,7 @@ def _load(upload, directory):
                 (directory/filename).write_bytes(prepared.data)
                 assets[prepared.digest] = {'filename':filename,'width':prepared.width,'height':prepared.height}
                 row[field] = filename
-        return {'data':data,'assets':assets}
+        return {'schema_version': SCHEMA_VERSION, 'data':data,'assets':assets}
     except (zipfile.BadZipFile,RuntimeError,ValueError,KeyError,UnicodeError,TypeError) as exc:
         raise ValidationError('Некорректный ZIP-архив.') from exc
 
@@ -351,6 +352,8 @@ def create_import(upload, session_key):
 def get_preview(job, session_key):
     job = _owned(job,session_key)
     if job.status!='review': raise ValidationError('Импорт уже завершён.')
+    if job.payload.get('schema_version') != SCHEMA_VERSION:
+        raise ValidationError('Этот предпросмотр относится к прежнему формату архива. Загрузите ZIP текущей версии.')
     # Preview is a detached DTO; only digest-based staging paths become data URIs.
     result = json.loads(_json(job.preview))
     for conflict in result['conflicts']:
@@ -405,6 +408,8 @@ def commit_import(job_id, session_key, choices):
             job = _owned(job_id,session_key,True)
             if job.status=='complete': return job.preview
             if job.status!='review': raise ValidationError('Импорт уже завершён.')
+            if job.payload.get('schema_version') != SCHEMA_VERSION:
+                raise ValidationError('Этот предпросмотр относится к прежнему формату архива. Загрузите ZIP текущей версии.')
             _validate_data(job.payload['data'])
             groups, preview, baseline = _plan(job)
             if baseline!=job.base_digest:

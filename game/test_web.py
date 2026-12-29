@@ -189,7 +189,7 @@ def test_full_http_catalog_character_operations_archive(master,settings,tmp_path
     for key,_ in ABILITY_CHOICES:
         data['ability_'+key]=-1; data['save_'+key]=2
     for key,_ in SKILL_CHOICES: data['skill_'+key]=3
-    for n in range(1,8): data.update({f'slot_{n}_current':1 if n in (2,4) else 0,f'slot_{n}_maximum':1 if n in (2,4) else 0})
+    for n in range(1,8): data[f'slot_{n}_maximum'] = 1 if n in (2,4) else 0
     data.update(weapon_1_name='Staff',weapon_1_attack='+2',weapon_1_damage='1d6')
     assert master.post(reverse('game:character_new'),data).status_code == 302
     hero = Character.objects.get(); player = joined(hero)
@@ -197,16 +197,7 @@ def test_full_http_catalog_character_operations_archive(master,settings,tmp_path
         assert master.post(reverse('game:catalog_send',args=[kind,obj.pk]),{'recipients':[hero.pk],'request_id':uuid.uuid4()}).status_code == 302
         response = player.get(reverse('game:card',args=[kind,obj.pk]),{'character':hero.pk})
         assert response.status_code == 200 and response.context['is_master'] is False
-    apply = reverse('game:apply_action',args=[hero.pk,action.pk])
-    assert player.post(apply,{'request_id':uuid.uuid4()}).status_code == 302
-    key=uuid.uuid4()
-    offer=player.post(apply,{'request_id':key})
-    assert offer.status_code == 409
-    assert offer.context['result']['offered_level'] == 4
-    assert str(offer.context['request_id']) == str(key)
-    confirm=player.post(apply,{'request_id':key,'confirmed_level':4,'proposal':offer.context['result']['proposal']})
-    assert confirm.status_code == 302
-    assert CharacterResource.objects.get(character=hero,kind='spell_slot',level=4).current == 0
+    assert CharacterResource.objects.get(character=hero, kind='spell_slot', level=4).maximum == 1
     assert player.post(reverse('game:remove_item',args=[hero.pk,item.pk]),{'request_id':uuid.uuid4(),'quantity':1}).status_code == 302
     assert not InventoryEntry.objects.filter(character=hero).exists()
     assert player.post(reverse('game:chat_read',args=[hero.pk])).status_code == 302
@@ -278,14 +269,16 @@ def test_import_stale_review_and_cancel(master,settings,tmp_path):
     assert master.post(reverse('game:import_cancel',args=[job.pk])).status_code==302
     job.refresh_from_db(); assert job.status=='cancelled'
 
-def test_large_resources_are_bounded_and_inventory_cards_are_private(master):
+def test_player_displays_large_resource_maximum_as_one_number():
     from game.models import CharacterResource
-    hero=Character.objects.create(name='Pips',character_class='Mage',can_cast=True)
+    hero=Character.objects.create(name='Maximum',character_class='Mage',can_cast=True)
     player=joined(hero)
-    CharacterResource.objects.create(character=hero,kind='spell_slot',level=1,current=1000000,maximum=1000000)
+    CharacterResource.objects.create(character=hero,kind='spell_slot',level=1,maximum=1000000)
     response=player.get(reverse('game:player',args=[hero.pk]))
     resource=response.context['resources'][0]
-    assert len(resource['pips'])==128 and resource['maximum']==1000000
+    assert resource['maximum'] == 1000000
+    assert 'current' not in resource and 'pips' not in resource
+    assert '1000000' in response.content.decode()
 
 def test_player_groups_all_spell_levels_in_one_section():
     from game.models import Action, CharacterAction, CharacterResource, MediaAsset
@@ -310,7 +303,7 @@ def test_player_groups_all_spell_levels_in_one_section():
         if resource == 'spell_slot':
             spell_ids.add(action.pk)
     for kind, level in [('wildshape', 0), ('spell_slot', 5), ('rage', 0), ('spell_slot', 1)]:
-        CharacterResource.objects.create(character=hero, kind=kind, level=level, current=1, maximum=1)
+        CharacterResource.objects.create(character=hero, kind=kind, level=level, maximum=1)
     for route in ('player', 'player_poll'):
         response = player.get(reverse('game:'+route, args=[hero.pk]))
         assert response.status_code == 200
@@ -323,52 +316,3 @@ def test_player_groups_all_spell_levels_in_one_section():
             'Действие', 'Бонусное действие', 'Реакция', 'Бесплатно', 'Заклинания', 'Ярость', 'Дикий облик']
         assert [(row['kind'], row['level']) for row in response.context['resources']] == [
             ('spell_slot', 1), ('spell_slot', 5), ('rage', 0), ('wildshape', 0)]
-
-@pytest.mark.parametrize('resource,required_level,available_level,expected_notice', [
-    ('spell_slot', 2, 2, 'Ячейка заклинания 2 уровня потрачена.'),
-    ('spell_slot', 2, 4, 'Ячейка заклинания 4 уровня потрачена.'),
-    ('rage', None, 0, 'Ячейка ярости потрачена.'),
-    ('wildshape', None, 0, 'Ячейка дикого облика потрачена.'),
-    ('none', None, None, None),
-])
-def test_apply_success_shows_centered_actual_resource_notice(resource, required_level, available_level, expected_notice):
-    import json
-    from game.models import Action, CharacterAction, CharacterResource, MediaAsset
-    hero = Character.objects.create(name='Notice hero', character_class='Mage',
-                                    can_cast=True, can_rage=True, can_wildshape=True)
-    player = joined(hero)
-    icon = MediaAsset.objects.create(digest='1'*64, path='1'*64+'.png', width=256, height=256)
-    action = Action.objects.create(name='Notice action', description='Details', icon=icon,
-                                   resource=resource, slot_level=required_level)
-    CharacterAction.objects.create(character=hero, action=action)
-    stock = None
-    if resource != 'none':
-        stock = CharacterResource.objects.create(character=hero, kind=resource,
-                                                  level=available_level, current=1, maximum=1)
-    key = uuid.uuid4()
-    url = reverse('game:apply_action', args=[hero.pk, action.pk])
-    payload = {'request_id': key}
-    if resource == 'spell_slot' and available_level > required_level:
-        offer = player.post(url, payload, HTTP_HX_REQUEST='true')
-        assert offer.status_code == 409
-        payload.update(confirmed_level=available_level, proposal=offer.context['result']['proposal'])
-    response = player.post(url, payload, HTTP_HX_REQUEST='true')
-    assert response.status_code == 200
-    assert 'Успешно применено' in response.content.decode()
-    assert b'class="confirmation"' in response.content
-    assert json.loads(response['HX-Trigger']) == {'refresh': True}
-    assert b'data-close' in response.content
-    if expected_notice:
-        assert expected_notice in response.content.decode()
-        assert f'pip-{resource}' in response.content.decode()
-        assert response.context['result']['used_level'] == available_level
-        stock.refresh_from_db(); assert stock.current == 0
-    else:
-        assert 'потрачена' not in response.content.decode()
-    assert ChatMessage.objects.filter(kind='action_use').count() == 1
-    # Retry keeps the acknowledgement and replays the completed operation.
-    replay = player.post(url, payload, HTTP_HX_REQUEST='true')
-    assert replay.status_code == 200 and replay.content == response.content
-    assert ChatMessage.objects.filter(kind='action_use').count() == 1
-    if stock:
-        stock.refresh_from_db(); assert stock.current == 0

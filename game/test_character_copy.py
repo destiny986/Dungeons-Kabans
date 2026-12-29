@@ -37,9 +37,9 @@ def test_copy_full_sheet_and_independent_relations():
     hero.save()
     for level in range(1, 8):
         CharacterResource.objects.create(character=hero, kind='spell_slot', level=level,
-                                         current=1, maximum=3)
+                                         maximum=3)
     for kind in ['rage', 'wildshape']:
-        CharacterResource.objects.create(character=hero, kind=kind, current=0, maximum=2)
+        CharacterResource.objects.create(character=hero, kind=kind, maximum=2)
     item = Item.objects.create(name='Меч', description='Предмет', icon=asset)
     action = Action.objects.create(name='Удар', description='Действие', icon=asset)
     InventoryEntry.objects.create(character=hero, item=item, quantity=5)
@@ -60,7 +60,7 @@ def test_copy_full_sheet_and_independent_relations():
     for field in Character._meta.concrete_fields:
         if field.name not in excluded:
             assert getattr(clone, field.attname) == getattr(hero, field.attname), field.name
-    fields = ('kind', 'level', 'current', 'maximum')
+    fields = ('kind', 'level', 'maximum')
     assert sorted(clone.resources.values_list(*fields)) == sorted(hero.resources.values_list(*fields))
     assert clone.inventory.get().quantity == 5
     assert clone.action_grants.get().action_id == action.pk
@@ -69,12 +69,12 @@ def test_copy_full_sheet_and_independent_relations():
     assert ChatMessage.objects.count() == 1 and not UndoEntry.objects.exists()
     clone.abilities['str'] = 9
     clone.save()
-    clone.resources.update(current=0)
+    clone.resources.update(maximum=0)
     clone.inventory.update(quantity=1)
     clone.action_grants.all().delete()
     hero.refresh_from_db()
     assert hero.abilities['str'] == 3 and hero.inventory.get().quantity == 5
-    assert hero.resources.filter(current=1).count() == 7 and hero.action_grants.count() == 1
+    assert hero.resources.filter(maximum=3).count() == 7 and hero.action_grants.count() == 1
     delete_character(hero.pk)
     clone.refresh_from_db()
     assert clone.portrait_id == asset.pk and MediaAsset.objects.filter(pk=asset.pk).exists()
@@ -115,7 +115,7 @@ def test_copy_replay_conflict_deleted_source_and_permissions():
 def test_copy_rolls_back_partial_creation():
     request = browser(master=True)
     hero = Character.objects.create(name='Кабас')
-    CharacterResource.objects.create(character=hero, kind='rage', current=1, maximum=2)
+    CharacterResource.objects.create(character=hero, kind='rage', maximum=2)
     # Failure after character creation must roll back the sheet and operation together.
     with patch.object(operations, '_complete', side_effect=RuntimeError('failure')):
         with pytest.raises(RuntimeError):

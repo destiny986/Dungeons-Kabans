@@ -21,7 +21,6 @@ urlpatterns = access_patterns + [
     path('player/<uuid:pk>/',views.player,name='player'),
     path('player/<uuid:pk>/poll/',views.player_poll,name='player_poll'),
     path('player/<uuid:pk>/health/',views.health,name='health'),
-    path('player/<uuid:pk>/action/<uuid:action_id>/',views.apply_action,name='apply_action'),
     path('player/<uuid:pk>/item/<uuid:item_id>/remove/',views.remove_item,name='remove_item'),
     path('player/<uuid:pk>/read/',views.chat_read,name='chat_read'),
     path('chat/send/',views.chat_send,name='chat_send'),

@@ -10,7 +10,7 @@ for another intent is an error. A missing source returns stale with a Russian
 message. Copying neither writes chat messages nor changes the undo stack.
 
 The new character has a fresh UUID, revision=1, invitation_generation=1 and
-is_active=False. All sheet fields, current/max resources, item quantities and
+is_active=False. All sheet fields, resource maxima, item quantities and
 action memberships are copied; relationship rows and JSON values are independent.
 The portrait references the same protected MediaAsset. Invitations, grants,
 messages and operation history are not copied. Source revision is unchanged.
@@ -32,26 +32,24 @@ Invalid identifiers return `error`; an absent/replaced head or changed game
 state returns `stale` with a Russian explanation. A failed reversal changes
 neither any recipient nor logs/history. A conflicting head is not skipped.
 
-The global UndoEntry stack retains 10 pending successful catalog grants,
-player item removals and action uses. One multi-recipient grant is one entry;
+The global UndoEntry stack retains 10 pending successful catalog grants and
+player item removals. One multi-recipient grant is one entry;
 all its message IDs and actual effects are recorded in the original transaction.
-No-op duplicate action grants, failed requests, slot offers and replays add no
+No-op duplicate action grants, failed requests and replays add no
 entry. Item reversal restores exact prior quantities, action-grant reversal
-removes only newly created memberships, event reversal removes its receipts,
-action use refunds the recorded resource and actual consumed slot level.
-Resource-free use reverses only its log. Related messages disappear from all
-chats; other messages stay. Missing cleared messages are harmless. No undo log
-is sent to chat. Catalog edits do not change the recorded resource expense.
+removes only newly created memberships, and event reversal removes its receipts.
+Related messages disappear from all chats. Missing cleared messages are harmless.
+Migration removes legacy action uses from the undo stack and carries forward
+contiguous character revisions within the same invitation generation.
+Historical messages and durable Operation rows are preserved.
 
 Game effects require the expected character revision, invitation generation,
-active status and matching affected inventory/membership/resource state; required
+active status and matching affected inventory or membership state. Required
 deleted entities and numeric bounds cause conflicts. Successful reversals bump
 revision, never decrease it. The nearest earlier effect for each character is
 rebased only when its expected revision matches the reversed effect's prior
 revision and generation. This permits consecutive undos without bridging an
-intervening health change, rest, manual edit or access revocation. Log-only
-reversal can erase an old log despite changed/deleted state, without rebasing
-through that change.
+intervening health change, rest, manual edit or access revocation.
 
 Eviction and reversal remove only UndoEntry; Operation rows remain permanently.
 Repeating an undone request never reapplies its effect or recreates its logs;
@@ -68,8 +66,7 @@ failed imports/wipes do not reset it. The stack is excluded from ZIP.
 maximum come from one aggregate query; an empty result has `max_id="0"`.
 It never changes read cursors or creates operations/messages.
 
-`game.operations` exposes keyword-compatible `apply_action(request, character_id,
-action_id, request_id, confirmed_level=None, proposal=None)`, `set_health(request,
+`game.operations` exposes keyword-compatible `set_health(request,
 character_id, value, request_id)`, `remove_item(request, character_id, item_id,
 quantity, request_id)`, `grant_catalog(request, kind, object_id, character_ids,
 request_id, *, quantities=None)`, `rest_characters(request, request_id)`, `send_chat(request, *, text,
@@ -80,8 +77,8 @@ Each mutation opens a short atomic transaction under the configured SQLite
 IMMEDIATE transaction mode. Authorization is checked inside it. Missing browser
 capabilities raise `PermissionDenied`; expected input/domain conflicts return a
 JSON-safe dict with `status=error|stale` and Russian `message`. Success returns
-`status=ok`, `message`, optionally `message_id`, `used_level`, `slot_level`,
-`resource` or `changed_count`. No service trusts `request.user` or a posted sender.
+`status=ok`, `message`, optionally `message_id` or `changed_count`.
+No service trusts `request.user` or a posted sender.
 
 UUID arguments accept UUID objects or UUID strings; counters accept strict ints
 or ASCII decimal integer strings, never bool/float. Persisted counter limits use
@@ -93,31 +90,18 @@ Durable `Operation` scope is `player:<grant UUID>` or `master:<session key>`.
 Fingerprints bind canonical intent (including targets, normalized text and
 quantity). Same UUID/same intent replays its stored result with no further writes;
 same UUID/different intent errors. Only successful operations are stored. Browser
-authorization remains required even for replay. Higher-slot confirmation fields
-are deliberately excluded from the action intent fingerprint.
+authorization remains required even for replay.
 
-When the required slot is empty, `apply_action` returns `status=offer`,
-`required_level`, `offered_level`, and a signed opaque `proposal`. It spends
-nothing and creates neither message nor completed operation. Confirm by posting
-the same `request_id`, exact `confirmed_level`, and `proposal`. Tokens expire in
-ten minutes and bind grant, character/action IDs, both revisions, request UUID,
-and required/offered level. Confirmation rechecks capability and stock. A spent
-offered slot produces a fresh offer at the smallest eligible higher level;
-another confirmation is required. If the original slot becomes available,
-confirmation returns `stale`: deliberately apply again to use it. Edited action
-or character revisions invalidate old proposals. Manual upcasting is rejected.
-
-Actions only spend resources and record use; they do not calculate damage/effects.
-Action use metadata records the consumed resource kind and actual slot level
-(zero for rage/wildshape). Chat expense notes use this persisted metadata rather
-than the live action resource, including after catalog edits. System text is neutral and catalog
-references remain live. Each player log has only its own recipient. Item grants
+Action cards display costs and players track spent resources offline. Historical
+action-use messages still display the resource and actual slot level from their
+stored metadata. System text is neutral and catalog references remain live.
+Each player log has only its own recipient. Item grants
 add the positive integer from the optional UUID-to-quantity dictionary per unique
 recipient (default 1); known action memberships create neither duplicate
 membership nor false grant log. A grant operation is atomic across all active
-recipients. Rest includes every active character, including offline browsers,
-restores health exactly to maximum and only enabled resources. Each changed
-character gets a private rest summary with typed before/after metadata.
+recipients. Rest restores health to the maximum for every active character,
+including players who are offline. Each changed character receives a private
+rest message with the old and new health values.
 
 Item quantities are validated inside the transaction, including the resulting
 inventory limit. Unselected dictionary entries are ignored. A failure rolls back

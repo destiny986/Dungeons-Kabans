@@ -209,7 +209,7 @@ class CharacterForm(RevisionForm):
             if instance:
                 instance = Character.objects.get(pk=instance.pk)
             super().__init__(data=data, files=files, instance=instance, **kwargs)
-            self.resource_snapshot = {(r.kind,r.level):(r.current,r.maximum) for r in instance.resources.all()} if instance else {}
+            self.resource_snapshot = {(r.kind, r.level): r.maximum for r in instance.resources.all()} if instance else {}
             self.items = list(Item.objects.select_related('icon').order_by('name'))
             self.actions = list(Action.objects.select_related('icon').order_by('name'))
             inventory = dict(instance.inventory.values_list('item_id','quantity')) if instance else {}
@@ -222,15 +222,16 @@ class CharacterForm(RevisionForm):
         for key, label in SKILL_CHOICES:
             self.fields[f'skill_{key}'] = integer(label, initial=instance.skills[key] if instance else 0)
         self.resource_fields = []
+        capability_names = {'spell_slot': 'can_cast', 'rage': 'can_rage', 'wildshape': 'can_wildshape'}
         for kind, level, prefix in [('spell_slot', n, f'slot_{n}') for n in range(1,8)] + [('rage',0,'rage'),('wildshape',0,'wildshape')]:
-            values = self.resource_snapshot.get((kind,level),(0,0))
-            self.resource_fields.append((kind,level,prefix))
-            for index, suffix in enumerate(('current','maximum')):
-                self.fields[f'{prefix}_{suffix}'] = database_integer(CharacterResource, suffix, min_value=0, required=False, initial=values[index])
-                if self.is_bound and not self.fields[{'spell_slot':'can_cast','rage':'can_rage','wildshape':'can_wildshape'}[kind]].widget.value_from_datadict(self.data, self.files, {'spell_slot':'can_cast','rage':'can_rage','wildshape':'can_wildshape'}[kind]):
-                    # Ignore hidden capability values on the server, while leaving
-                    # rendered controls usable if the user toggles the capability.
-                    self.data[f'{prefix}_{suffix}'] = values[index]
+            maximum = self.resource_snapshot.get((kind, level), 0)
+            field = f'{prefix}_maximum'
+            capability = capability_names[kind]
+            self.resource_fields.append((kind, level, field, capability))
+            self.fields[field] = database_integer(CharacterResource, 'maximum', min_value=0, required=False, initial=maximum)
+            if self.is_bound and not self.fields[capability].widget.value_from_datadict(self.data, self.files, capability):
+                # Preserve the configured maximum while the capability is hidden.
+                self.data[field] = maximum
         for n in range(1,6):
             for key in ('name','attack','damage'):
                 self.fields[f'weapon_{n}_{key}'] = forms.CharField(required=False, max_length=30,
@@ -249,16 +250,9 @@ class CharacterForm(RevisionForm):
             data['spellcasting_ability'] = ''
             for field in ('spell_save_dc','spell_attack_bonus'):
                 data[field] = getattr(self.instance,field,0)
-        for kind,level,prefix in self.resource_fields:
-            enabled = data.get({'spell_slot':'can_cast','rage':'can_rage','wildshape':'can_wildshape'}[kind])
-            if enabled:
-                for suffix in ('current','maximum'):
-                    field = f'{prefix}_{suffix}'
-                    if data.get(field) is None and field not in self.errors:
-                        self.add_error(field,'Заполните это поле.')
-                current, maximum = data.get(f'{prefix}_current'), data.get(f'{prefix}_maximum')
-                if current is not None and maximum is not None and current > maximum:
-                    self.add_error(f'{prefix}_current','Текущее значение не может превышать максимум.')
+        for _, _, field, capability in self.resource_fields:
+            if data.get(capability) and data.get(field) is None and field not in self.errors:
+                self.add_error(field, 'Заполните это поле.')
         for n in range(1,6):
             keys = [f'weapon_{n}_{key}' for key in ('name','attack','damage')]
             if any(data.get(key) for key in keys):
@@ -275,11 +269,10 @@ class CharacterForm(RevisionForm):
         obj.weapons = [{key:self.cleaned_data[f'weapon_{n}_{key}'] for key in ('name','attack','damage')} for n in range(1,6)]
 
     def save_relations(self, obj):
-        for kind,level,prefix in self.resource_fields:
-            enabled = getattr(obj,{'spell_slot':'can_cast','rage':'can_rage','wildshape':'can_wildshape'}[kind])
-            current, maximum = (self.cleaned_data[f'{prefix}_current'], self.cleaned_data[f'{prefix}_maximum']) if enabled else self.resource_snapshot.get((kind,level),(0,0))
-            resource, _ = CharacterResource.objects.get_or_create(character=obj,kind=kind,level=level,defaults={'current':current,'maximum':maximum})
-            resource.current, resource.maximum = current, maximum
+        for kind, level, field, _ in self.resource_fields:
+            maximum = self.cleaned_data[field]
+            resource, _ = CharacterResource.objects.get_or_create(character=obj, kind=kind, level=level, defaults={'maximum': maximum})
+            resource.maximum = maximum
             resource.full_clean()
             resource.save()
         for item in self.items:
@@ -311,7 +304,7 @@ class CharacterForm(RevisionForm):
 
     @property
     def slot_rows(self):
-        return [{'label':label,'current':self[f'slot_{n}_current'],'maximum':self[f'slot_{n}_maximum']} for n,label in enumerate(('I','II','III','IV','V','VI','VII'),1)]
+        return [{'label':label,'maximum':self[f'slot_{n}_maximum']} for n,label in enumerate(('I','II','III','IV','V','VI','VII'),1)]
 
     @property
     def weapon_rows(self):

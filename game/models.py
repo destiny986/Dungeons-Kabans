@@ -4,7 +4,7 @@ import unicodedata
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
-from django.db.models import Q, F
+from django.db.models import Q
 
 from .constants import (ABILITY_CHOICES, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_NAME_MAX_LENGTH,
                         ACTION_RESOURCE_CHOICES, RESOURCE_CHOICES, MESSAGE_KINDS, IMPORT_STATUSES)
@@ -163,13 +163,11 @@ class CharacterResource(models.Model):
     character = models.ForeignKey(Character, on_delete=models.CASCADE, related_name="resources")
     kind = models.CharField(max_length=10, choices=RESOURCE_CHOICES)
     level = models.PositiveSmallIntegerField(default=0)
-    current = models.PositiveIntegerField(default=0)
     maximum = models.PositiveIntegerField(default=0)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["character", "kind", "level"], name="unique_character_resource"),
-            models.CheckConstraint(condition=Q(current__gte=0, maximum__gte=0, current__lte=F("maximum")), name="resource_current_within_max"),
             models.CheckConstraint(condition=Q(kind="spell_slot", level__gte=1, level__lte=7) | Q(kind__in=["rage", "wildshape"], level=0), name="resource_kind_level"),
         ]
 
@@ -181,8 +179,6 @@ class CharacterResource(models.Model):
             valid = self.kind in {"rage", "wildshape"} and self.level == 0
         if not valid:
             raise ValidationError({"level": "Spell slots use levels 1–7; other resources use level 0."})
-        if self.current is not None and self.maximum is not None and self.current > self.maximum:
-            raise ValidationError({"current": "Current resource cannot exceed its maximum."})
 
 
 class InventoryEntry(models.Model):

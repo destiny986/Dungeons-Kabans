@@ -36,7 +36,7 @@ including master/player polls, do not render the footer or select another phrase
 
 ## Master players and undo
 
-The «Игроки» heading shows «Отдых» and then an `icon-button` plus link to
+The «Игроки» heading shows «Отдых» for restoring active characters’ health, then an `icon-button` plus link to
 `game:characters`, labelled «Управление персонажами». There is no ⋮ menu.
 Inside the unchanged `#master-players` OOB target, `.players-list` lays out
 compact cards left to right with automatic wrapping based on the panel width.
@@ -61,7 +61,7 @@ all sides and equal gaps between the three entries, including on narrow screens.
 The master page navigation does not render a `span.role-label`.
 
 Undo opens a centered «Важное решение» confirmation with the exact operation,
-actual recipients/quantities or resource refund and consequences for all chats.
+actual recipients and quantities where applicable, plus consequences for all chats.
 «Назад», Escape and closing do not mutate. Its hidden target and UUID survive
 polls and network retry; a changed stack head produces a stale result and
 requires a fresh preview. No-JavaScript flow uses a full confirmation page.
@@ -79,7 +79,7 @@ recorded quantity; legacy messages without it keep their prior appearance.
 Item send forms use `novalidate`: selected-only server validation also works
 without JavaScript, so an invalid unchecked quantity cannot block submission.
 
-All templates live under `game/`. The stable base is `game/base.html`. All URL names use the `game` namespace and the names in the task UI brief. All mutations are POST with CSRF. File forms use multipart encoding. A `request_id` hidden UUID accompanies operations; JS renews it after successful completion, preserves it after network/validation errors, and preserves proposal tokens for higher-slot confirmation.
+All templates live under `game/`. The stable base is `game/base.html`. All URL names use the `game` namespace and the names in the task UI brief. All mutations are POST with CSRF. File forms use multipart encoding. A `request_id` hidden UUID accompanies operations; JS renews it after successful completion, and preserves it after network or validation errors.
 
 ## Duplicate action grant notice
 
@@ -108,24 +108,24 @@ CharacterForm supplies these iterable helpers, with actual BoundFields (not stri
 * `ability_rows`: `{label, ability, save}` (six rows).
 * `skill_rows`: `{label, field}`.
 * `skill_groups`: five lists of `{label, field}` in display order.
-* `slot_rows`: `{label, current, maximum}` (seven rows; Roman labels I–VII).
+* `slot_rows`: `{label, maximum}` (seven rows; Roman labels I–VII).
 * `weapon_rows`: `{label, name, attack, damage}` (five rows).
 * `item_rows`: `{pk, label, field, icon}` where field is quantity and icon is optional MediaAsset.
 * `action_rows`: `{pk, label, field, icon, activation, resource}` where field is bool; activation/resource are display strings, optional.
 
-Dynamic canonical field names are those in the brief. `rage_current`, `rage_maximum`, `wildshape_current`, `wildshape_maximum` are rendered directly. All BoundField errors render beside the field. Non-field errors render at top. Helpers must retain bound input values on invalid POST.
+Dynamic canonical field names are those in the brief. `rage_maximum` and `wildshape_maximum` are rendered directly. All BoundField errors render beside the field. Non-field errors render at top. Helpers must retain bound input values on invalid POST.
 
 ## Page contexts
 
 * `index.html`: `roles=[{label,url}]`, optional `form` for login.
 * `master.html`: `characters` (active only), `events`, `items`, `actions`, `messages`, `request_id`, optional `undo_entry` (latest global pending reversal).
-* `player.html`: `character`, `resources=[{label,kind,level,current,maximum,pips:[bool]}]`, `ability_rows=[{label,value,save}]`, `skill_rows=[{label,value}]`, `skill_groups` (five lists of the same row shape), `action_sections=[{label,actions:[Action]}]`, `inventory=[InventoryEntry]`, `weapons=[{name,attack,damage}]`, `messages`, `unread`, `request_id`.
+* `player.html`: `character`, `resources=[{label,kind,level,maximum}]`, `ability_rows=[{label,value,save}]`, `skill_rows=[{label,value}]`, `skill_groups` (five lists of the same row shape), `action_sections=[{label,actions:[Action]}]`, `inventory=[InventoryEntry]`, `weapons=[{name,attack,damage}]`, `messages`, `unread`, `request_id`.
 * `character_list.html`: `characters` (all).
 * `character_form.html`: `form`, optional `object`, `is_edit`.
 * `catalog_form.html`: `form`, `kind` (`event/item/action`), optional `object`, `is_edit`.
-* `card.html` (dialog fragment): `kind`, `object`, `is_master`, `character` (required for player), `active_characters`, optional `quantity` (player item count; defaults 1), `request_id`. Player card links explicitly include `?character=<uuid>`. Master can edit/delete/send. Player action can apply; player item can remove quantity. Master player details use `active_character.html` with `character` and six `ability_rows`.
+* `card.html` (dialog fragment): `kind`, `object`, `is_master`, `character` (required for player), `active_characters`, optional `quantity` (player item count; defaults 1), `request_id`. Player card links explicitly include `?character=<uuid>`. Master can edit/delete/send. Player action and spell cards show their description and cost. Player item cards allow removing a quantity. Master player details use `active_character.html` with `character` and six `ability_rows`.
 * `invitation.html` (dialog fragment): `character`, `link`, `qr_data_uri`.
-* `operation_result.html` (dialog fragment): `result={status,message,offered_level,required_level,proposal}`, optional `character`, `action`, `request_id`. Any `offered_level` displays confirmation, never auto-consumes. Submit `confirmed_level` + opaque `proposal` + `request_id` to `apply_action`.
+* `operation_result.html` (dialog fragment): `result={status,message}` and optional `request_id`.
 * `confirm.html`: `title`, `message`, `action_url`, `button_label`, optional `hidden_fields=[{name,value}]`, `request_id`; reusable full fallback confirmation.
 * `data.html`: optional `form` (upload validation errors), `error`, `counts=[{label,count}]`; upload POST file field `archive`.
 * `import_review.html`: `job` (id), `conflicts=[{key,kind,label,candidates:[{value,label,object,json,selected}]}]`, `summary` plain user-facing text, `request_id`. Candidates support any number of versions. Catalog candidate.object is model-like; `.preview_icon` is a staged data URI (fallback `.icon.digest` for existing media). Character candidate.json is pre-prettified text. Each conflict choice field is `choice_<key>`, values `existing` / `incoming_<index>`, required. Set selected true on existing if present, otherwise first candidate. Both commit and cancel POST use job.id.
@@ -164,7 +164,7 @@ delay polling and blinking; no sound, favicon or system notification is used.
 
 `app.js` initializes GridStack 14 only on master, persists geometry by stable panel ids in localStorage; CSS stacks mobile. Native dialogs clamp near the triggering card, confirmations center. Escape/backdrop and explicit close restore focus. Catalog previews update in place. File previews use temporary local object URLs. Filters hide existing rows, never replace/discard fields. All user text is inserted with textContent. Vendor runtime assets are local (HTMX 2.0.11 / GridStack 14.0.0), no runtime CDN/build.
 
-Character editor item/action icons and names request `card?preview=1` into the shared dialog; selection/quantity fields and filters stay mounted. Master-only read-only cards show full catalog content with a close button and no mutations. Ordinary master cards retain their controls. Slot offers show the escaped action name and both required/offered levels before consent. Activity history renders `item_remove.metadata.quantity` and player `health.metadata.old/new`, including zero; master health edit text already includes its values.
+Character editor item/action icons and names request `card?preview=1` into the shared dialog; selection/quantity fields and filters stay mounted. Master-only read-only cards show full catalog content with a close button and no mutations. Ordinary master cards retain their controls. Activity history renders `item_remove.metadata.quantity` and player `health.metadata.old/new`, including zero; master health edit text already includes its values.
 
 The character editor uses the full form width and shows a PNG thumbnail inside
 «Портрет». A newly selected file replaces the saved thumbnail locally. Clearing
@@ -201,9 +201,9 @@ Chat-read requests send URL-encoded `through_id` equal to the maximum rendered d
 
 Health form uses novalidate so negative/empty blur submissions reach the server's Russian validation result. A 422 opens the centered result dialog, restores the input's last confirmed data-saved-value, and clears its dirty flag without applying the invalid value. Successful responses update the confirmed value; focus returns to the health input after closing the result.
 
-Master chat keeps «Мастер ↔ игроки» on the right of its heading. The `.chat-composer` container holds the send form and a separate `.chat-footer`: keyboard help on the left, a standalone clear form on the right. The «⦸ Очистить чат» button uses `button secondary small`, matching the neutral event-delete button and its symbol. Help text wraps within its own column on narrow screens; the button stays on the right without overlap. The clear form is not nested in the send form, so an empty required message cannot block clearing or cause a draft to be sent. Players retain the same composer appearance without a clear button. The existing «Важное решение» dialog warns that all history, including events and operation logs, will be removed from every chat while inventory, learned actions/spells and current resources remain. The form opts into `data-confirm-field="confirmed"`: JavaScript submits `confirmed=1` only after acceptance. Without JavaScript, the first POST renders `confirm.html` and the confirmation form posts `confirmed=1` with the same request UUID; master panels stack vertically to keep forms accessible without GridStack initialization. Cancellation is read-only. Polls replace only message bodies and unread indicators, preserving drafts and recipient selection.
+Master chat keeps «Мастер ↔ игроки» on the right of its heading. The `.chat-composer` container holds the send form and a separate `.chat-footer`: keyboard help on the left, a standalone clear form on the right. The «⦸ Очистить чат» button uses `button secondary small`, matching the neutral event-delete button and its symbol. Help text wraps within its own column on narrow screens; the button stays on the right without overlap. The clear form is not nested in the send form, so an empty required message cannot block clearing or cause a draft to be sent. Players retain the same composer appearance without a clear button. The existing «Важное решение» dialog warns that all history, including events and operation logs, will be removed from every chat while inventory, learned actions/spells and configured resource maxima remain. The form opts into `data-confirm-field="confirmed"`: JavaScript submits `confirmed=1` only after acceptance. Without JavaScript, the first POST renders `confirm.html` and the confirmation form posts `confirmed=1` with the same request UUID; master panels stack vertically to keep forms accessible without GridStack initialization. Cancellation is read-only. Polls replace only message bodies and unread indicators, preserving drafts and recipient selection.
 
-Both chats render expense notes through `_chat_resource_note.html` from recorded `message.metadata.resource`, never the current action card: `spell_slot` shows «Потрачена ячейка заклинаний N уровня», `rage` shows «Потрачена ячейка ярости», and `wildshape` shows «Потрачена ячейка дикого облика». Spell notes use a positive `slot_level`, falling back to a positive `used_level`. Legacy messages without a resource kind but with a positive slot level use the spell note. Zero levels, absent expense metadata, `none` and unknown resource kinds produce no spell note; rage/wildshape omit the level. Editing the catalog action does not change historical expenses. The successful-action dialog keeps its existing copy.
+Both chats render historical expense notes through `_chat_resource_note.html` from recorded `message.metadata.resource`, never the current action card: `spell_slot` shows «Потрачена ячейка заклинаний N уровня», `rage` shows «Потрачена ячейка ярости», and `wildshape` shows «Потрачена ячейка дикого облика». Spell notes use a positive `slot_level`, falling back to a positive `used_level`. Legacy messages without a resource kind but with a positive slot level use the spell note. Zero levels, absent expense metadata, `none` and unknown resource kinds produce no spell note; rage/wildshape omit the level. Editing the catalog action does not change historical expenses.
 
 Item descriptions render the limited markup documented in
 [Catalog contracts](catalog-contracts.md) and are justified. The item title

@@ -329,13 +329,8 @@ img.item-icon,.catalog-icon>img.item-icon,img.action-icon,.catalog-icon>img.acti
 .health-max{font-size:1.4rem;white-space:nowrap;color:#867865}
 .resource-strip{display:flex;flex-wrap:wrap;gap:15px 25px;grid-column:1/2;align-items:flex-start}
 .resource-title{font:10px system-ui,sans-serif;color:#837e68;display:block;text-align:center;margin-bottom:7px}
-.resource-pips{display:flex;flex-wrap:wrap;gap:4px;max-width:180px}
-.pip{display:block;width:12px;height:12px;border:1px solid var(--cyan);background:transparent;box-shadow:inset 0 0 0 2px #f4efdf;transform:rotate(-2deg)}
-.pip.filled{background:var(--cyan)}
-.pip-rage{border-color:#b46e45}
-.pip-rage.filled{background:#b46e45}
-.pip-wildshape{border-color:#7d9865}
-.pip-wildshape.filled{background:#7d9865}
+.resource-group{text-align:center}
+.resource-count{font:12px system-ui,sans-serif;white-space:nowrap}
 .quick-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:15px;margin:0}
 .quick-stats>div{border-left:1px solid #d5c7ac;padding:0 14px}
 .quick-stats>div:first-child{border-left:0}

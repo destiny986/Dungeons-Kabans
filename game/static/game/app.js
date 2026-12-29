@@ -362,7 +362,7 @@
       confirmation.addEventListener('close', () => confirmation.remove(), {once:true}); openDialog(confirmation, null, event.submitter || form); return;
     }
     const key = q('[name=request_id]',form);
-    if (key && !key.dataset.operationKey && !q('[name=proposal]',form)) { key.value = crypto.randomUUID(); key.dataset.operationKey = 'true'; }
+    if (key && !key.dataset.operationKey) { key.value = crypto.randomUUID(); key.dataset.operationKey = 'true'; }
   }, true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); markRead(); } });
   document.addEventListener('htmx:beforeRequest', event => {

@@ -1,6 +1,6 @@
-# Portable archive version 1
+# Portable archive version 2
 
-Archives contain root `manifest.json` (`{"schema_version":1}`), `events.json`,
+Archives contain root `manifest.json` (`{"schema_version":2}`), `events.json`,
 `items.json`, `actions.json`, `characters.json` arrays and flat PNG files. The
 explicit strict schemas are in `game/archives/schema.py`; every property is
 required and additional properties are rejected. Numeric domain values are
@@ -15,19 +15,17 @@ their existing bounds. Files are still subject to the archive byte limits.
 Catalog records contain `id,name,description,tags`, with `color` for events,
 `icon` for items and `icon,activation,resource,slot_level` for actions. Activation
 accepts `action`, `bonus`, `reaction`, `free`; `free` does not restrict the
-resource. Action names may contain up to 40 characters. The archive retains
-schema version 1 and the existing ZIP structure. Versions with the old name
-limit reject names over 30 characters. Versions predating the `free` activation
-reject it. Characters
-contain all exported fields listed by `CHARACTER` in the schema: statistics,
+resource. Action names may contain up to 40 characters. Characters contain all
+exported fields listed by `CHARACTER` in the schema: statistics,
 five weapons, portrait, resources, inventory quantities and action membership.
 Inventory item IDs and action IDs must resolve inside the same archive.
 Duplicate resources, IDs and memberships (including normalized-name aliases)
 are rejected. Each character requires exactly nine resources: spell slots 1–7,
-rage/0 and wildshape/0. Resource levels and model domain constraints are validated
-before staging. Exports fill absent legacy/raw-created resource rows with zero
-current/maximum in the DTO without modifying the database, so their own archives
-remain importable. Optional portrait and non-spell action slot level use JSON null.
+rage/0 and wildshape/0. Each resource has `kind`, `level` and `maximum`.
+Resource levels and model domain constraints are validated before staging.
+Exports fill absent resource rows with a zero maximum without modifying the
+database. The importer accepts version 2. A review prepared under an earlier
+schema requires a new upload. Optional portrait and non-spell action slot level use JSON null.
 Icons and portraits reference root PNG filenames.
 
 Archives exclude revision/timestamp/search metadata, active flags, invitations,

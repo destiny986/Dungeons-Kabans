@@ -2,7 +2,7 @@
 from django.core.validators import MaxValueValidator
 from django.db.models import F
 
-from .models import (Action, Character, CharacterAction, CharacterResource,
+from .models import (Action, Character, CharacterAction,
                      ChatMessage, InventoryEntry, Item, UndoEntry)
 
 HISTORY_LIMIT = 10
@@ -34,13 +34,9 @@ def _maximum(model, field):
 
 def _validate(effect):
     character = Character.objects.filter(pk=effect['character']).first()
-    matches = (character is not None and character.is_active
-               and character.revision == effect['after_revision']
-               and character.invitation_generation == effect['generation'])
-    # A resource-free use has only a log to erase. Never bridge a later edit.
-    if effect['kind'] == 'log' and not matches:
-        return None
-    if not matches:
+    if (character is None or not character.is_active
+            or character.revision != effect['after_revision']
+            or character.invitation_generation != effect['generation']):
         raise UndoConflict('Персонаж изменён, удалён или его доступ отозван. Отмена недоступна.')
     if character.revision >= _maximum(Character, 'revision'):
         raise UndoConflict('Достигнут предел версии персонажа. Отмена недоступна.')
@@ -57,14 +53,6 @@ def _validate(effect):
         if (not Action.objects.filter(pk=effect['object']).exists()
                 or not CharacterAction.objects.filter(character=character, action_id=effect['object']).exists()):
             raise UndoConflict('Действие удалено или владение изменилось. Отмена недоступна.')
-    elif kind == 'resource':
-        if not Action.objects.filter(pk=effect['object']).exists():
-            raise UndoConflict('Действие удалено из каталога. Отмена недоступна.')
-        row = CharacterResource.objects.filter(pk=effect['resource_id'], character=character,
-            kind=effect['resource'], level=effect['level']).first()
-        if (row is None or row.current != effect['after'] or row.maximum != effect['maximum']
-                or not 0 <= effect['before'] <= row.maximum):
-            raise UndoConflict('Расходуемый ресурс изменён или удалён. Отмена недоступна.')
     return character
 
 
@@ -85,8 +73,6 @@ def restore(entry):
     # Validate the complete multi-recipient reversal before changing any row.
     prepared = [(effect, _validate(effect)) for effect in entry.payload['effects']]
     for effect, character in prepared:
-        if character is None:
-            continue
         kind = effect['kind']
         if kind == 'inventory':
             query = InventoryEntry.objects.filter(character=character, item_id=effect['object'])
@@ -97,8 +83,6 @@ def restore(entry):
                                                         defaults={'quantity': effect['before']})
         elif kind == 'membership':
             CharacterAction.objects.filter(character=character, action_id=effect['object']).delete()
-        elif kind == 'resource':
-            CharacterResource.objects.filter(pk=effect['resource_id']).update(current=effect['before'])
         Character.objects.filter(pk=character.pk).update(revision=F('revision') + 1)
         _advance_previous(entry, effect, character.revision + 1)
     ChatMessage.objects.filter(pk__in=entry.payload['message_ids']).delete()

@@ -10,7 +10,7 @@ Django 5.2 project `config`, app `game`. Call `full_clean()` on untrusted input 
 
 ## Models
 
-All UUID primary keys are named `id`. Every catalog has `name` (40 for actions, 30 for items and events), unique derived `normalized_name`, required `description`, string-list `tags`, derived normalized `search_text`, `revision` (default 1, minimum 1), and `updated_at`. Search includes name, description and tags. Each catalog has its own name uniqueness namespace. `Event`: `color` in red/blue/green/orange/yellow/cyan. `Item`: required `icon` -> MediaAsset PROTECT (`items`). `Action`: required `icon` PROTECT (`actions`), `activation` action/bonus/reaction/free (default action), `resource` none/spell_slot/rage/wildshape, nullable `slot_level` (1–7 required exclusively for spell_slot). Activation `free` (Бесплатно) is independent of resource: use still spends the selected resource and records the operation.
+All UUID primary keys are named `id`. Every catalog has `name` (40 for actions, 30 for items and events), unique derived `normalized_name`, required `description`, string-list `tags`, derived normalized `search_text`, `revision` (default 1, minimum 1), and `updated_at`. Search includes name, description and tags. Each catalog has its own name uniqueness namespace. `Event`: `color` in red/blue/green/orange/yellow/cyan. `Item`: required `icon` -> MediaAsset PROTECT (`items`). `Action`: required `icon` PROTECT (`actions`), `activation` action/bonus/reaction/free (default action), `resource` none/spell_slot/rage/wildshape, nullable `slot_level` (1–7 required exclusively for spell_slot). Activation and resource cost are independent card metadata.
 
 `MediaAsset`: UUID, unique 64 lowercase hex `digest`, relative `path` under MEDIA_ROOT, positive `width,height`, `created_at`. No bytes in DB; media are served through protected delivery, not a public Django media route.
 
@@ -18,7 +18,7 @@ All UUID primary keys are named `id`. Every catalog has `name` (40 for actions, 
 
 | Model | Fields and reverse relations |
 |---|---|
-| CharacterResource | character CASCADE (`resources`), kind spell_slot/rage/wildshape, level (1–7 for spell slots; 0 otherwise), nonnegative current/maximum. DB checks current<=maximum and valid kind/level; unique character/kind/level. |
+| CharacterResource | character CASCADE (`resources`), kind spell_slot/rage/wildshape, level (1–7 for spell slots and 0 otherwise), nonnegative maximum. DB checks valid kind/level and uniqueness of character/kind/level. |
 | InventoryEntry | character CASCADE (`inventory`), item CASCADE (`inventory_entries`), positive quantity (default 1), unique character/item. |
 | CharacterAction | character CASCADE (`action_grants`), action CASCADE (`character_grants`), unique character/action. |
 | CharacterInvitation | UUID, character CASCADE (`invitations`), unique token_digest SHA256, generation default1, revoked false, created_at. |

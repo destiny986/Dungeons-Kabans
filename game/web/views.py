@@ -47,7 +47,7 @@ def player_context(request, character):
     for resource in sorted(character.resources.all(), key=lambda row: (resource_order[row.kind], row.level)):
         enabled = {'spell_slot':character.can_cast,'rage':character.can_rage,'wildshape':character.can_wildshape}[resource.kind]
         if enabled and resource.maximum:
-            resources.append({'kind':resource.kind,'level':resource.level,'label':f'Ячейки {resource.level}', 'current':resource.current,'maximum':resource.maximum,'pips':[i < resource.current for i in range(min(resource.maximum,128))]})
+            resources.append({'kind':resource.kind,'level':resource.level,'label':f'Ячейки {resource.level}', 'maximum':resource.maximum})
     actions = [grant.action for grant in character.action_grants.select_related('action__icon').order_by('action__name')]
     sections = []
     for activation,label in ACTIVATION_CHOICES:
@@ -271,7 +271,7 @@ def request_key(request):
         raise ValidationError('Некорректный идентификатор запроса.') from None
 
 
-def operation(request,callback,*,character=None,action=None,error_renderer=None,success_target=None):
+def operation(request,callback,*,character=None,error_renderer=None,success_target=None):
     key = request.POST.get('request_id') or uuid.uuid4()
     try:
         key = request_key(request)
@@ -280,7 +280,7 @@ def operation(request,callback,*,character=None,action=None,error_renderer=None,
         return access_denied(request)
     except ValidationError as exc:
         result = {'status':'error','message':' '.join(exc.messages)}
-    status = {'error':422,'stale':409,'offer':409}.get(result.get('status'),200)
+    status = {'error':422,'stale':409}.get(result.get('status'),200)
     if result.get('status') == 'ok':
         if result.get('duplicate_recipients'):
             htmx = request.headers.get('HX-Request','').lower() == 'true'
@@ -289,24 +289,12 @@ def operation(request,callback,*,character=None,action=None,error_renderer=None,
             if htmx:
                 response['HX-Trigger'] = '{"refresh":true}'
             return response
-        if action is not None and request.headers.get('HX-Request','').lower() == 'true':
-            response = render(request,'game/operation_result.html',context(result=result,character=character,action=action))
-            response['HX-Trigger'] = '{"refresh":true}'
-            return response
         if success_target is not None:
             return redirect(success_target)
         return success(request,'game:player',pk=character.pk) if character else success(request)
     if error_renderer is not None:
         return error_renderer(result, key, status)
-    return render(request,'game/operation_result.html',context(result=result,character=character,action=action,request_id=key),status=status)
-
-
-@require_POST
-@character_required
-def apply_action(request,pk,action_id):
-    from game.operations import apply_action as apply
-    action = get_object_or_404(CATALOG_MODELS['action'],pk=action_id)
-    return operation(request,lambda key:apply(request,pk,action_id,key,confirmed_level=request.POST.get('confirmed_level'),proposal=request.POST.get('proposal')),character=request.character_grant.character,action=action)
+    return render(request,'game/operation_result.html',context(result=result,request_id=key),status=status)
 
 
 @require_POST
