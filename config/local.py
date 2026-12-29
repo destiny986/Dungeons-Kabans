@@ -9,6 +9,7 @@ from django.core.management.utils import get_random_secret_key
 
 
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
+DEFAULT_GAME_ADDRESS = '192.168.1.121:8000'
 SECRET_FILENAME = '.django-secret-key'
 LEGACY_DEFAULT_SECRET = 'local-development-only-change-before-deploy'
 

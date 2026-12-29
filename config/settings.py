@@ -4,12 +4,12 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from .local import local_secret_key
+from .local import DEFAULT_GAME_ADDRESS, local_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() in {"1", "true", "yes"}
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
-GAME_ADDRESS = os.environ.get("GAME_ADDRESS", "127.0.0.1:8000")
+GAME_ADDRESS = os.environ.get("GAME_ADDRESS", DEFAULT_GAME_ADDRESS)
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", BASE_DIR / "data")).resolve()
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", DATA_DIR / "media")).resolve()

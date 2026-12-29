@@ -11,7 +11,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from waitress import serve
 
-from config.local import parse_game_address
+from config.local import DEFAULT_GAME_ADDRESS, parse_game_address
 from game.management.master import configure_master
 
 
@@ -19,7 +19,7 @@ MAX_REQUEST_BODY_SIZE = 64 * 1024**2
 
 
 class Command(BaseCommand):
-    help = 'Подготовить и запустить игру по HTTP (по умолчанию 127.0.0.1:8000).'
+    help = f'Подготовить и запустить игру по HTTP (по умолчанию {DEFAULT_GAME_ADDRESS}).'
 
     def add_arguments(self, parser):
         parser.add_argument('addrport', nargs='?', metavar='IPv4:порт',

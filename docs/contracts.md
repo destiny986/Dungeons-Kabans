@@ -39,7 +39,8 @@ The process environment supplies `GAME_ADDRESS`, `DJANGO_DEBUG`, `DJANGO_SECRET_
 from the process environment.
 
 The optional `serve_game` address overrides `GAME_ADDRESS`. The default is
-`127.0.0.1:8000`. Use a specific private IPv4 address for HTTP on the home network.
+`192.168.1.121:8000`. On a different host, supply its private IPv4 address or
+use `127.0.0.1:8000` for access from the server itself.
 The command adds that host to Django's allowlist and uses its exact address and
 port for invitations. It applies migrations, configures the master, collects
 static files and runs Waitress with `DEBUG=False` and a 64 MiB request body limit.

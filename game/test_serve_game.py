@@ -12,6 +12,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db.migrations.recorder import MigrationRecorder
 
+from config.local import DEFAULT_GAME_ADDRESS
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
@@ -20,7 +22,7 @@ def startup(settings, tmp_path, monkeypatch):
     settings.DEBUG = True
     settings.ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
     settings.PUBLIC_BASE_URL = ''
-    settings.GAME_ADDRESS = '127.0.0.1:8000'
+    settings.GAME_ADDRESS = DEFAULT_GAME_ADDRESS
     settings.MASTER_PASSWORD = ''
     settings.STATIC_ROOT = tmp_path / 'static'
     server = Mock()
@@ -92,10 +94,10 @@ def test_first_start_prepares_database_static_and_master(startup, settings):
     assert (settings.STATIC_ROOT / 'staticfiles.json').exists()
     assert 'first-start-secret' not in output
     startup.assert_called_once()
-    assert startup.call_args.kwargs == {'host': '127.0.0.1', 'port': 8000,
+    assert startup.call_args.kwargs == {'host': '192.168.1.121', 'port': 8000,
                                        'max_request_body_size': 64 * 1024**2}
     assert settings.DEBUG is False
-    assert settings.PUBLIC_BASE_URL == 'http://127.0.0.1:8000'
+    assert settings.PUBLIC_BASE_URL == 'http://192.168.1.121:8000'
 
 
 def test_existing_master_hash_and_session_survive_without_password(startup):
