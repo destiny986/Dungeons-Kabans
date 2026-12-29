@@ -15,6 +15,7 @@ SKILL_GROUPS = tuple(
 )
 COLOR_CHOICES = (("red", "Красный"), ("blue", "Синий"), ("green", "Зелёный"), ("orange", "Оранжевый"), ("yellow", "Жёлтый"), ("cyan", "Голубой"))
 ACTIVATION_CHOICES = (("action", "Действие"), ("bonus", "Бонусное действие"), ("reaction", "Реакция"), ("free", "Бесплатно"))
+ACTION_NAME_MAX_LENGTH = 40
 ACTIVATION_SYMBOLS = {"action": "◯", "bonus": "△", "reaction": "☆", "free": ""}
 RESOURCE_CHOICES = (("spell_slot", "Ячейка заклинания"), ("rage", "Ярость"), ("wildshape", "Дикий облик"))
 ACTION_RESOURCE_CHOICES = (("none", "Нет"),) + RESOURCE_CHOICES

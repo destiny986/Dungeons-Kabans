@@ -156,6 +156,7 @@
   }
   const itemDescriptionValues = new WeakMap();
   const itemDescriptionToken = /\[([^\[\]\r\n]+)\]\((https:\/\/(?:[a-z0-9-]+\.)*dnd\.su(?:[/?#][^\s<>"'()]*)?)\)|\*\*([^*\r\n]+)\*\*/gi;
+  const actionDescriptionToken = new RegExp(itemDescriptionToken.source + '|' + /\[\[([ВСМ])\]\]/.source, itemDescriptionToken.flags);
   function itemLink(url) {
     const link = document.createElement('a');
     link.href = url;
@@ -181,13 +182,25 @@
   function updateItemDescription(target, value) {
     // A textarea change on blur may fire between the link's pointer down and click.
     if (itemDescriptionValues.get(target) === value) return;
+    const components = target.dataset.spellComponents ? JSON.parse(target.dataset.spellComponents) : null;
     const parts = [];
     let previous = 0;
-    for (const match of value.matchAll(itemDescriptionToken)) {
-      const [, label, url, bold] = match;
+    for (const match of value.matchAll(components ? actionDescriptionToken : itemDescriptionToken)) {
+      const [, label, url, bold, componentKey] = match;
       parts.push(value.slice(previous, match.index));
-      const node = url ? itemLink(url) : document.createElement('strong');
-      node.textContent = url ? label : bold;
+      let node;
+      if (componentKey) {
+        const [symbol, description] = components[componentKey.toUpperCase()];
+        node = document.createElement('span');
+        node.className = 'spell-component';
+        node.setAttribute('role', 'img');
+        node.setAttribute('aria-label', description);
+        node.title = description;
+        node.textContent = symbol;
+      } else {
+        node = url ? itemLink(url) : document.createElement('strong');
+        node.textContent = url ? label : bold;
+      }
       parts.push(node);
       previous = match.index + match[0].length;
     }

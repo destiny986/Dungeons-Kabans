@@ -1,3 +1,4 @@
+import json
 import re
 
 from django import template
@@ -9,6 +10,12 @@ TOKEN = re.compile(
     r"|\*\*([^*\r\n]+)\*\*",
     re.IGNORECASE,
 )
+ACTION_TOKEN = re.compile(TOKEN.pattern + r"|\[\[([ВСМ])\]\]", TOKEN.flags)
+SPELL_COMPONENTS = {
+    "В": ("🗣️", "Вербальный компонент"),
+    "С": ("✋", "Соматический компонент"),
+    "М": ("💎", "Материальный компонент"),
+}
 
 
 def split_source(value):
@@ -31,20 +38,40 @@ def item_title(name, description):
     return escape(name or "")
 
 
-@register.filter
-def item_description(value):
+def _render_description(value, token):
     source, _ = split_source(value)
     parts = []
     previous = 0
-    for match in TOKEN.finditer(source):
+    for match in token.finditer(source):
         parts.append(escape(source[previous:match.start()]))
-        label, url, bold = match.groups()
+        label, url, bold = match.group(1, 2, 3)
         if url:
             parts.append(format_html(
                 '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>', url, label,
             ))
-        else:
+        elif bold is not None:
             parts.append(format_html("<strong>{}</strong>", bold))
+        else:
+            symbol, component = SPELL_COMPONENTS[match[4].upper()]
+            parts.append(format_html(
+                '<span class="spell-component" role="img" aria-label="{}" title="{}">{}</span>',
+                component, component, symbol,
+            ))
         previous = match.end()
     parts.append(escape(source[previous:]))
     return format_html_join("", "{}", ((part,) for part in parts))
+
+
+@register.filter
+def item_description(value):
+    return _render_description(value, TOKEN)
+
+
+@register.filter
+def action_description(value):
+    return _render_description(value, ACTION_TOKEN)
+
+
+@register.simple_tag
+def spell_component_data():
+    return json.dumps(SPELL_COMPONENTS, ensure_ascii=False)

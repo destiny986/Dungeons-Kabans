@@ -4,7 +4,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator
 from django.db import transaction
 
-from .constants import ABILITY_CHOICES, SKILL_CHOICES, SKILL_GROUPS, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_RESOURCE_CHOICES
+from .constants import (ABILITY_CHOICES, SKILL_CHOICES, SKILL_GROUPS, COLOR_CHOICES,
+                        ACTIVATION_CHOICES, ACTION_NAME_MAX_LENGTH, ACTION_RESOURCE_CHOICES)
 from .models import (Character, CharacterResource, InventoryEntry, CharacterAction,
                      Item, Action, ChatMessage, MessageRecipient)
 from .validators import normalize_name
@@ -156,14 +157,14 @@ class ItemForm(CatalogForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['icon'].required = self.instance is None
-        if self.model is Item:
-            self.fields['description'].help_text = (
-                'Выделение: **текст**. Ссылка: [текст](https://next.dnd.su/…).'
-            )
+        self.fields['description'].help_text = (
+            'Выделение: **текст**. Ссылка: [текст](https://next.dnd.su/…).'
+        )
 
 
 class ActionForm(ItemForm):
     model = Action
+    name = forms.CharField(label='Имя', max_length=ACTION_NAME_MAX_LENGTH)
     activation = forms.ChoiceField(label='Активация', choices=ACTIVATION_CHOICES, initial='action')
     resource = forms.ChoiceField(label='Ресурс', choices=ACTION_RESOURCE_CHOICES, initial='none')
     slot_level = integer('Уровень ячейки', min_value=1, max_value=7, required=False, initial=1)

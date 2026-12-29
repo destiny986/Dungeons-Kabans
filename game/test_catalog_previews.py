@@ -67,7 +67,7 @@ def test_invalid_post_preview_uses_bound_values(ui_master, kind, model, stale):
     if stale:
         data['revision'] += 1
     else:
-        data['name'] = '<' + 'Новое' * 7 + '>'  # Invalid length keeps submitted values too.
+        data['name'] = '<' + 'Новое' * 9 + '>'  # Invalid length keeps submitted values too.
     response = ui_master.post(reverse('game:catalog_edit', args=[kind, obj.pk]), data)
     assert response.status_code == (409 if stale else 422)
     html = preview_content(response)
@@ -79,6 +79,19 @@ def test_invalid_post_preview_uses_bound_values(ui_master, kind, model, stale):
         assert '· <span data-preview="slot_level">3</span> уровень' in html
     elif kind == 'event':
         assert 'event-blue' in html
+
+
+def test_spell_editor_accepts_full_source_title(ui_master):
+    asset = MediaAsset.objects.create(digest='b' * 64, path='b.png', width=64, height=64)
+    obj = Action.objects.create(name='Старое название', description='Описание', icon=asset)
+    name = 'Сотворение или уничтожение воды'
+    response = ui_master.post(reverse('game:catalog_edit', args=['action', obj.pk]), {
+        'name': name, 'description': 'Компоненты — [[В]] [[С]] [[М]]', 'activation': 'action',
+        'resource': 'spell_slot', 'slot_level': 1, 'revision': obj.revision,
+    })
+    assert response.status_code == 302
+    obj.refresh_from_db()
+    assert obj.name == name and obj.slot_level == 1
 
 
 @pytest.mark.parametrize('resource', ['none', 'rage'])

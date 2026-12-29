@@ -6,7 +6,8 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.db.models import Q, F
 
-from .constants import ABILITY_CHOICES, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_RESOURCE_CHOICES, RESOURCE_CHOICES, MESSAGE_KINDS, IMPORT_STATUSES
+from .constants import (ABILITY_CHOICES, COLOR_CHOICES, ACTIVATION_CHOICES, ACTION_NAME_MAX_LENGTH,
+                        ACTION_RESOURCE_CHOICES, RESOURCE_CHOICES, MESSAGE_KINDS, IMPORT_STATUSES)
 from .validators import (normalize_name, normalize_search, validate_digest, validate_relative_path,
                          validate_abilities, validate_skills, validate_weapons, validate_tags,
                          validate_json_dict, default_abilities, default_skills, default_weapons)
@@ -103,6 +104,8 @@ class Item(CatalogModel):
 
 
 class Action(CatalogModel):
+    name = models.CharField(max_length=ACTION_NAME_MAX_LENGTH)
+    normalized_name = models.CharField(max_length=ACTION_NAME_MAX_LENGTH * 3, unique=True, editable=False)
     icon = models.ForeignKey(MediaAsset, on_delete=models.PROTECT, related_name="actions")
     activation = models.CharField(max_length=8, choices=ACTIVATION_CHOICES, default="action")
     resource = models.CharField(max_length=10, choices=ACTION_RESOURCE_CHOICES, default="none")

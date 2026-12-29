@@ -17,13 +17,24 @@ the shared Unicode normalization and independent uniqueness namespaces. Tags
 are comma-separated in the form and become a trimmed, nonempty, deduplicated
 list (case-sensitive tag identity).
 
-Item descriptions support `**strong emphasis**` and `[label](https://next.dnd.su/path)`.
+## Item and action descriptions
+
+When adapting item descriptions from dnd.su, you may simplify the wording for
+readability. Preserve every gameplay condition, numeric value and link. Omit
+the item's cost and weight from the card.
+
+Item and action descriptions support `**strong emphasis**` and `[label](https://next.dnd.su/path)`.
 Cards, edit previews and import comparisons render those links in a new tab
 with `noopener noreferrer`. Only HTTPS links to dnd.su and its subdomains
 are rendered. Other text is escaped and line breaks are kept. ZIP stores the
 description as the original string.
 If the last line is a standalone `[Источник на dnd.su](https://next.dnd.su/path)`
-link, the item title links there and the line is omitted from the rendered body.
+link, the card title links there and the line is omitted from the rendered body.
+Action descriptions also render `[[В]]`, `[[С]]`, and `[[М]]` as labelled
+spell component icons. Include cost and consumption of materials as text when
+specified. Action names can contain up to 40 characters.
+
+## Character form fields
 
 Dynamic character fields and BoundField helpers match `ui-contracts.md`.
 `item_rows` additionally supplies `search_text`. `action_rows` includes display

@@ -95,6 +95,20 @@ with sync_playwright() as p:
             assert preview.locator('h2').inner_text() == name[:-1]+'!'
             assert preview.locator('.card-description').inner_text() == description+'\nДополнение'
             assert preview.locator('.tags span').all_text_contents() == ['Один','Два']
+            if kind == 'action':
+                source_url = 'https://next.dnd.su/spells/10468-create-or-destroy-water/'
+                rules_url = 'https://next.dnd.su/mechanics/spellcasting#components'
+                page.locator('[name=description]').fill(
+                    f'**Компоненты** — [[В]] [[С]] [[М]] (вода)\n[Правило]({rules_url})'
+                    f'\n\n[Источник на dnd.su]({source_url})'
+                )
+                body = preview.locator('.card-description')
+                assert preview.locator('h2 a').get_attribute('href') == source_url
+                assert body.get_by_role('link', name='Правило').get_attribute('href') == rules_url
+                assert body.locator('.spell-component').evaluate_all(
+                    "icons => icons.map(icon => icon.getAttribute('aria-label'))"
+                ) == ['Вербальный компонент', 'Соматический компонент', 'Материальный компонент']
+                assert 'Источник на dnd.su' not in body.inner_text()
             if kind == 'item':
                 url = 'https://next.dnd.su/equipment/14380-musical-instrument'
                 item_url = 'https://next.dnd.su/equipment/234-holy-water'

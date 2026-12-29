@@ -1,5 +1,5 @@
 """Explicit version-one DTO schemas (never Django serialization)."""
-from game.constants import ABILITY_KEYS, SKILL_KEYS
+from game.constants import ABILITY_KEYS, ACTION_NAME_MAX_LENGTH, SKILL_KEYS
 
 STRING = {'type': 'string'}
 INTEGER = {'type': 'integer', 'minimum': 0, 'maximum': 2147483647}
@@ -34,6 +34,13 @@ CHARACTER = {
 SCHEMAS = {
     'events': array(object_schema(dict(CATALOG,color=STRING))),
     'items': array(object_schema(dict(CATALOG,icon=dict(STRING,minLength=1)))),
-    'actions': array(object_schema(dict(CATALOG,icon=dict(STRING,minLength=1),activation=STRING,resource=STRING,slot_level={'type':['integer','null'],'minimum':1,'maximum':7}))),
+    'actions': array(object_schema(dict(
+        CATALOG,
+        name=dict(CATALOG['name'], maxLength=ACTION_NAME_MAX_LENGTH),
+        icon=dict(STRING, minLength=1),
+        activation=STRING,
+        resource=STRING,
+        slot_level={'type': ['integer', 'null'], 'minimum': 1, 'maximum': 7},
+    ))),
     'characters': array(object_schema(CHARACTER)),
 }

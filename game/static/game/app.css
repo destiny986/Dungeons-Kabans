@@ -209,6 +209,7 @@ dialog h2{padding-right:20px}
 .card-description{margin-bottom:20px}
 .prose{white-space:normal;overflow-wrap:anywhere;line-height:1.8}
 .item-description{text-align:justify}
+.spell-component{display:inline-block;font-size:1.15em;line-height:1;vertical-align:-.08em}
 .item-source-title,.item-source-title:hover{color:inherit;text-decoration:none}
 .card-description a,.import-card .prose a{text-decoration:underline;text-underline-offset:.16em}
 .action-meta{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 20px;font:10px/1.6 system-ui,sans-serif;color:#80704e}

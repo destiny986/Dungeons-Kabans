@@ -65,6 +65,23 @@ class ArchiveTests(TransactionTestCase):
         commit_import(job.id, 'a' * 32, {})
         self.assertEqual(Action.objects.get().activation, 'free')
 
+    def test_long_spell_name_roundtrips_with_its_source_and_components(self):
+        name = 'Сотворение или уничтожение воды'
+        description = (
+            'Компоненты — [[В]] [[С]] [[М]]\n\n'
+            '[Источник на dnd.su](https://next.dnd.su/spells/10468-create-or-destroy-water/)'
+        )
+        icon = media.store_png(png(), size=256)
+        spell = Action(name=name, description=description, icon=icon, resource='spell_slot', slot_level=1)
+        spell.full_clean()
+        spell.save()
+        data = export_archive()
+        spell.delete()
+        job = create_import(io.BytesIO(data), 'a' * 32)
+        commit_import(job.id, 'a' * 32, {})
+        restored = Action.objects.get()
+        self.assertEqual((restored.name, restored.description, restored.slot_level), (name, description, 1))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.settings = override_settings(IMPORT_ROOT=Path(self.tmp.name)/'imports', MEDIA_ROOT=Path(self.tmp.name)/'media')
